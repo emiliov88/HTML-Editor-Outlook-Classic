@@ -1,0 +1,111 @@
+// Optional browser checks; see README.txt for Playwright setup.
+import assert from 'node:assert/strict';
+import { pathToFileURL } from 'node:url';
+import { createServer } from '../server-core.mjs';
+import { formatHtml } from '../public/formatter.js';
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
+const server = createServer({outlookBridge:{available:async () => false}});
+await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+let browser;
+try {
+  browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'chrome',headless:true});
+  const page = await browser.newPage({viewport:{width:1600,height:1100}});
+  const errors = []; page.on('pageerror',error => errors.push(error.message)); page.on('dialog',dialog => dialog.accept());
+  await page.goto(`http://127.0.0.1:${server.address().port}`); await page.locator('.cm-content').waitFor();
+  const raw = '<table id="outer" width="560"><tr><td id="outerCell"><h2>Tabla principal</h2><table id="inner" width="500"><tr><td><table id="deep" width="440"><tr><td><p id="copy">Descubra <strong>IA y código</strong></p></td></tr></table></td></tr></table></td></tr></table><table id="other"><tr><td>Otra tabla</td></tr></table><!--[if mso]><table id="mso"><tr><td>Solo Classic</td></tr></table><![endif]--><!--[if !mso]><!--><table id="web"><tr><td>Solo Navegador</td></tr></table><!--<![endif]-->';
+  const html = formatHtml(raw);
+  const load = async source => {
+    await page.locator('#htmlInput').setInputFiles({name:'estructura.html',mimeType:'text/html',buffer:Buffer.from(source)});
+    await page.waitForTimeout(200);
+  };
+  const frame = async mode => (await page.locator(`#${mode}Frame`).elementHandle()).contentFrame();
+  const open = async () => {
+    if (!await page.locator('#structurePanel').evaluate(element => element.matches(':popover-open'))) await page.locator('#structureButton').click();
+    await page.locator('#foldDepth').waitFor({state:'visible'});
+    await page.waitForFunction(() => document.getElementById('structureButton').getAttribute('aria-expanded') === 'true');
+  };
+  const close = () => page.locator('[aria-label="Cerrar árbol de tablas"]').click();
+  const download = async () => {
+    const pending = page.waitForEvent('download'); await page.locator('#downloadButton').click();
+    const stream = await (await pending).createReadStream(), chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    return Buffer.concat(chunks).toString('utf8');
+  };
+  await load(html); const original = await download();
+  await page.waitForFunction(() => document.querySelector('.cm-indent-guides'));
+  assert.notEqual(await page.locator('.cm-indent-guides').first().evaluate(element => getComputedStyle(element).backgroundImage),'none');
+  const codeHeight = await page.locator('#codeSurface').evaluate(element => element.clientHeight);
+  await page.locator('#inspectButton').click();
+  await (await frame('classic')).locator('#copy').click({position:{x:5,y:5}});
+  await page.waitForFunction(() => document.querySelector('#elementPath button[data-tag="p"]'));
+  assert.deepEqual(await page.locator('#elementPath .path-button').evaluateAll(items => items.map(item => item.dataset.tag)),['table','tr','td','table','tr','td','table','tr','td','p']);
+  await page.locator('#elementPath button[data-tag="table"]').nth(1).click();
+  await page.waitForTimeout(160);
+  assert.match(await page.evaluate(() => getSelection().toString()),/^<table id="inner"/);
+  assert.equal(await (await frame('classic')).locator('#inner').getAttribute('data-lab-selected'),'');
+  assert.equal(await page.locator('#codeSurface').evaluate(element => element.clientHeight),codeHeight,'La ruta no cambia la altura del editor');
+  await open();
+  assert.equal(await page.locator('#tableTree .table-link').count(),6,'El índice incluye ambas ramas MSO');
+  assert.match(await page.locator('#tableTreeCount').textContent(),/6 tablas.*3 niveles/);
+  assert.equal(await page.locator('#codeSurface').evaluate(element => element.clientHeight),codeHeight,'El índice flotante no cambia la altura del editor');
+  await page.locator('#foldDepth').selectOption('1'); await page.waitForTimeout(60);
+  assert.equal(await page.locator('.cm-foldPlaceholder').count(),4,'Nivel 1 pliega las cuatro tablas principales');
+  await page.locator('#foldMore').click(); await page.waitForTimeout(60);
+  assert.equal(await page.locator('#foldDepth').inputValue(),'2');
+  assert.equal(await page.locator('.cm-foldPlaceholder').count(),1);
+  await page.locator('#foldMore').click(); assert.equal(await page.locator('#foldDepth').inputValue(),'3');
+  await page.locator('#foldMore').click(); await page.waitForTimeout(60);
+  assert.equal(await page.locator('.cm-foldPlaceholder').count(),0,'Abrir niveles termina desplegando todo');
+  await page.locator('#foldDepth').selectOption('1');
+  await page.locator('#tableSearch').fill('deep');
+  assert.equal(await page.locator('#tableTree .table-link:visible').count(),3,'La búsqueda conserva los contenedores del resultado');
+  await page.locator('#tableTree .table-link').filter({hasText:'#deep'}).click(); await page.waitForTimeout(160);
+  assert.match(await page.evaluate(() => getSelection().toString()),/^<table id="deep"/);
+  assert.equal(await (await frame('classic')).locator('#deep').getAttribute('data-lab-selected'),'');
+  assert.equal(await page.locator('.cm-foldPlaceholder').count(),3,'Navegar abre la ruta seleccionada y conserva las otras tablas plegadas');
+  if (process.env.STRUCTURE_SCREENSHOT) await page.locator('.workspace').screenshot({path:process.env.STRUCTURE_SCREENSHOT});
+  await open(); await page.locator('#tableSearch').fill('');
+  if (process.env.TABLE_TREE_SCREENSHOT) await page.locator('#structurePanel').screenshot({path:process.env.TABLE_TREE_SCREENSHOT});
+  await page.locator('#tableSearch').fill('web');
+  await page.locator('#tableTree .table-link').filter({hasText:'#web'}).click(); await page.waitForTimeout(160);
+  assert.equal(await page.locator('#browserTab').getAttribute('aria-pressed'),'true','El índice activa la vista de una tabla exclusiva de Navegador');
+  assert.equal(await (await frame('browser')).locator('#web').getAttribute('data-lab-selected'),'');
+  assert.equal(await download(),original,'Las cuatro ayudas mantienen intacto el HTML');
+  await open(); await page.locator('#indentGuides').uncheck(); await page.waitForTimeout(60);
+  assert.equal(await page.locator('.cm-indent-guides').count(),0);
+  await close(); await page.reload(); await page.locator('.cm-content').waitFor(); await load(html);
+  assert.equal(await page.locator('.cm-indent-guides').count(),0,'Se recuerda la elección de guías');
+  await open(); assert.equal(await page.locator('#indentGuides').isChecked(),false); await page.locator('#indentGuides').check();
+  await page.locator('#tableSearch').fill('');
+  await page.locator('#foldDepth').selectOption('0'); await close();
+  await page.locator('#htmlInput').setInputFiles({name:'minificado.html',mimeType:'text/html',buffer:Buffer.from(raw)}); await page.waitForTimeout(200);
+  await open(); await page.locator('#foldDepth').selectOption('1');
+  assert.equal(await page.locator('.cm-foldPlaceholder').count(),4,'También pliega tablas minificadas en una sola línea');
+  await page.locator('#foldDepth').selectOption('0'); await close();
+  for (const width of [900,390]) {
+    await page.setViewportSize({width,height:850}); await open();
+    const box = await page.locator('#structurePanel').boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 850);
+    await page.keyboard.press('Escape'); await page.locator('#structurePanel').waitFor({state:'hidden'});
+  }
+  await page.setViewportSize({width:1600,height:1100});
+  await page.locator('#browserTab').click();
+  await load(Array.from({length:50},(_,index) => `<table id="row${index}"><tr><td>Tabla ${index}</td></tr></table>`).join('\n'));
+  await page.locator('#inspectButton').click();
+  await (await frame('browser')).locator('#row49 td').click();
+  await page.waitForFunction(() => document.querySelector('#elementPath button[data-tag="table"]')?.textContent === 'table#row49');
+  await open();
+  const current = await page.locator('#tableTree [aria-current]').boundingBox(), scrollArea = await page.locator('.table-tree-scroll').boundingBox();
+  assert.ok(current.y >= scrollArea.y && current.y + current.height <= scrollArea.y + scrollArea.height + 1,'El índice desplaza su propia lista para mostrar la tabla seleccionada');
+  assert.ok(await page.locator('.table-tree-scroll').evaluate(element => element.scrollTop > 0));
+  await close();
+  await page.locator('#htmlInput').setInputFiles({name:'otro.html',mimeType:'text/html',buffer:Buffer.from('<p>Nuevo</p>')}); await page.waitForTimeout(200);
+  assert.equal(await page.locator('#elementPath .path-button').count(),0);
+  await open(); assert.equal(await page.locator('#tableTree .table-link').count(),0);
+  assert.equal(await page.locator('#foldDepth').isDisabled(),true);
+  assert.deepEqual(errors,[]);
+  console.log('OK: guías y preferencia, ruta completa y navegable, árbol y búsqueda con padres, selección código/vista, niveles progresivos, apertura automática de ruta, MSO, HTML intacto, minificado, móvil y documentos nuevos.');
+} finally {
+  await browser?.close(); await new Promise(resolve => server.close(resolve));
+}

@@ -1,0 +1,10 @@
+import { build } from 'esbuild';
+import { readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+const here = path.dirname(fileURLToPath(import.meta.url));
+await build({entryPoints:[path.join(here,'formatter-entry.js')],bundle:true,format:'esm',platform:'browser',target:'es2022',outfile:path.join(here,'../public/formatter-vendor.js'),minify:true,legalComments:'eof'});
+const metadata = JSON.parse(await readFile(path.join(here,'node_modules/js-beautify/package.json'),'utf8'));
+const license = await readFile(path.join(here,'node_modules/js-beautify/LICENSE'),'utf8');
+await writeFile(path.join(here,'../public/formatter-license.txt'),`js-beautify ${metadata.version}\nhttps://github.com/beautifier/js-beautify\n\n${license}`);
+console.log('Formateador compilado con js-beautify ' + metadata.version);
