@@ -1,5 +1,12 @@
 VISOR HTML · CLASSIC — WEB INDEPENDIENTE
 
+CAMBIOS EN 1.5.11
+- Pantalla completa amplía el código y la vista previa. El mismo botón o
+  Escape recuperan la vista normal. Conserva el documento y la distribución.
+  Si el navegador no admite pantalla completa, se usa toda su ventana.
+- La versión se muestra en la cabecera y en la barra del área ampliada.
+  El servidor la obtiene de package.json al arrancar.
+
 CAMBIOS EN 1.5.10
 - Las guías verticales quedan limitadas a la sangría de la primera fila
   visual de cada línea. Con Ajustar líneas, ya no atraviesan el texto de

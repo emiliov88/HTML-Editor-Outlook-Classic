@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createOutlookBridge, isLocalDesktopRequest, isAllowedOutlookPost } from './outlook.mjs';
 
+const { version: appVersion } = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'));
+
 const root = fileURLToPath(new URL('./public/', import.meta.url));
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -83,7 +85,11 @@ export function createServer({ outlookBridge = createOutlookBridge() } = {}) {
     const asset = assets.get(pathname);
     if (!asset) { res.writeHead(404, headers).end('No encontrado'); return; }
     try {
-      const body = await readFile(path.join(root, asset[0]));
+      const file = await readFile(path.join(root, asset[0]));
+      // Keep the displayed version in sync with the release metadata.
+      const body = asset[0] === 'index.html'
+        ? Buffer.from(file.toString('utf8').replaceAll('{{APP_VERSION}}', appVersion))
+        : file;
       res.writeHead(200, { ...headers, 'Content-Type': asset[1], 'Content-Length': body.length });
       res.end(req.method === 'HEAD' ? undefined : body);
     } catch { res.writeHead(500, headers).end('No se ha podido leer el recurso.'); }

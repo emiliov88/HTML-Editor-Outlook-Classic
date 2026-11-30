@@ -423,6 +423,54 @@ window.addEventListener('scroll', positionSettings, { capture:true, passive:true
 $('remoteImages').addEventListener('change', () => { render(); if ($('remoteImages').checked) toast('Las imágenes remotas pueden contactar con servidores externos.'); });
 $('auditFilter').addEventListener('change', renderAudit);
 $('editorToggle').addEventListener('click', () => { const hidden = $('workGrid').classList.toggle('editor-hidden'); $('editorToggle').setAttribute('aria-label', hidden ? 'Mostrar editor' : 'Ocultar editor'); });
+// Expand the whole document so dialogs, popovers and downloads remain usable.
+// CSS also provides a window-sized fallback when native fullscreen is unavailable.
+const fullscreenButton = $('fullscreenButton');
+let workspaceExpanded = false, nativeWorkspaceFullscreen = false, workspaceScroll;
+function setWorkspaceExpanded(expanded) {
+  if (workspaceExpanded === expanded) return;
+  if (expanded) workspaceScroll = { left:scrollX, top:scrollY };
+  workspaceExpanded = expanded;
+  document.body.classList.toggle('workspace-expanded', expanded);
+  fullscreenButton.setAttribute('aria-pressed', String(expanded));
+  fullscreenButton.textContent = expanded ? '⛶ Salir de pantalla completa' : '⛶ Pantalla completa';
+  fullscreenButton.title = expanded ? 'Volver al tamaño normal · Escape' : 'Ampliar código y vista previa a pantalla completa';
+  // Resize existing panels without reloading the HTML or resetting the editor.
+  requestAnimationFrame(() => {
+    updateFrames();
+    window.dispatchEvent(new Event('resize'));
+    if (!workspaceExpanded) {
+      fullscreenButton.focus({ preventScroll:true });
+      window.scrollTo(workspaceScroll);
+    }
+  });
+}
+fullscreenButton.addEventListener('click', async () => {
+  fullscreenButton.disabled = true;
+  try {
+    if (workspaceExpanded) {
+      if (nativeWorkspaceFullscreen && document.fullscreenElement) await document.exitFullscreen();
+      setWorkspaceExpanded(false);
+    } else {
+      setWorkspaceExpanded(true);
+      if (document.fullscreenEnabled && document.documentElement.requestFullscreen) {
+        try { await document.documentElement.requestFullscreen(); nativeWorkspaceFullscreen = document.fullscreenElement === document.documentElement; }
+        catch { /* Keep the expanded window layout if native fullscreen is denied. */ }
+      }
+    }
+  } catch { toast('No se pudo salir de pantalla completa. Pulsa Escape para volver.'); }
+  finally { fullscreenButton.disabled = false; }
+});
+document.addEventListener('fullscreenchange', () => {
+  if (nativeWorkspaceFullscreen && !document.fullscreenElement) setWorkspaceExpanded(false);
+  nativeWorkspaceFullscreen = workspaceExpanded && document.fullscreenElement === document.documentElement;
+});
+window.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && workspaceExpanded && !document.fullscreenElement && !event.defaultPrevented
+      && !document.querySelector('dialog[open], [popover]:popover-open')) {
+    event.preventDefault(); setWorkspaceExpanded(false);
+  }
+});
 setupHelp();
 $('reportButton').addEventListener('click', () => {
   render();

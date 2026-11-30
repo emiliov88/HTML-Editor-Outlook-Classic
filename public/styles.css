@@ -195,3 +195,23 @@ dialog a{font-size:14px}
 .structure-panel:popover-open{display:flex;flex-direction:column}.structure-panel::backdrop{background:transparent}.structure-panel .settings-heading{flex:none}.structure-controls{padding:12px 14px 8px;display:flex;flex-direction:column;gap:10px;flex:none}.structure-guides{font-size:13px;display:flex;align-items:center;gap:7px}.structure-guides input{accent-color:var(--green);width:16px;height:16px}
 .fold-controls{display:flex;align-items:center;gap:7px;font-size:13px}.fold-controls select{flex:1;min-width:0;border:1px solid #ccd9c3;border-radius:4px;padding:6px;background:#fff;color:#405c42;font-size:12px;min-height:32px}.fold-controls button{border:1px solid #cbd9c3;border-radius:4px;background:white;color:#486748;width:30px;height:30px;font-size:16px;flex:none}.fold-controls button:disabled{opacity:.4;cursor:default}.structure-controls>input{width:100%;border:1px solid #ccd9c3;border-radius:4px;padding:8px;font-size:13px;color:#405c42;background:white}.tree-count{margin:0;font-size:12px;color:#6e8367}
 .table-tree-scroll{flex:1;min-height:0;overflow:auto;padding:0 12px 14px;overscroll-behavior:contain}.tree-empty{font-size:13px;line-height:1.7;color:#6e8367;padding:0 4px}.table-tree ul{list-style:none;margin:0;padding:0}.table-tree ul ul{margin-left:10px;padding-left:10px;border-left:1px solid #cbdac1}.table-tree li{margin:3px 0;min-width:0}.table-tree summary{cursor:pointer;display:list-item;list-style-position:inside;color:#6a8b5e;white-space:nowrap}.table-link{display:inline-flex;vertical-align:middle;flex-direction:column;align-items:flex-start;text-align:left;max-width:calc(100% - 22px);border:1px solid transparent;border-radius:4px;background:transparent;padding:6px;color:#405d40;min-height:42px}.table-link:hover{background:#e9f2e1}.table-link[aria-current]{border-color:#c58c3f;background:#fff3dd}.table-label{font-size:13px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.table-meta{font-size:11px;color:#78906e;margin-top:3px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Release badge and workspace fullscreen, including a window-sized fallback. */
+.app-version{display:inline-block;flex:none;white-space:nowrap;font:12px var(--mono);color:#49654f;background:#edf3e9;border:1px solid #d5e0ce;border-radius:5px;padding:4px 7px}
+.top-meta>.app-version{display:inline-block}.workspace-version{display:none}
+.workspace-expand{white-space:nowrap;color:var(--green);font-weight:600}
+.workspace-expand[aria-pressed=true]{background:#edf4e8;border-radius:5px;padding:4px 9px}
+body.workspace-expanded{overflow:hidden}
+.workspace-expanded>.topbar,.workspace-expanded main>:not(.workspace){display:none}
+.workspace-expanded .workspace{position:fixed;inset:0;z-index:30;width:100%;height:100dvh;display:flex;flex-direction:column;border:0;border-radius:0;box-shadow:none}
+.workspace-expanded .workspace-toolbar{flex:none;padding:8px 16px;min-height:50px}
+.workspace-expanded .workspace-version{display:inline-block}
+.workspace-expanded .work-grid{flex:1;min-height:0;height:auto}
+.workspace-expanded .work-grid.layout-stacked>.editor-panel,.workspace-expanded .work-grid.layout-stacked>.preview-panel{flex:1;min-height:0;height:0;resize:none}
+.workspace-expanded .toast{z-index:40}
+@media(max-width:760px){
+  .topbar{flex-wrap:wrap;gap:8px}.top-meta{flex-wrap:wrap}
+  .workspace-expanded .workspace-toolbar{padding:8px 10px}
+  .workspace-expanded .work-grid{overflow:auto;overscroll-behavior:contain}
+  .workspace-expanded .work-grid>.editor-panel,.workspace-expanded .work-grid>.preview-panel{flex:1 0 360px;min-height:360px;height:auto}
+}

@@ -1,6 +1,6 @@
 {
   "name": "visor-html-classic-web",
-  "version": "1.5.10",
+  "version": "1.5.11",
   "private": true,
   "type": "module",
   "description": "Visor HTML independiente con aproximación orientativa de Outlook Classic",
