@@ -1,4 +1,4 @@
-# HTML Editor · Outlook Classic — 2.1.0
+# HTML Editor · Outlook Classic — 2.1.1
 
 Editor y visor de HTML para correo, con código y vista previa sincronizados.
 La vista Classic es una aproximación: no contiene el motor Word de Outlook.
@@ -7,6 +7,27 @@ La versión 1.6.0 añadió **Mis proyectos**: cuentas de usuario, espacios priva
 autoguardado, historial permanente, restauración, exportación y recuperación
 de borradores. Funciona con **Node.js 22+ y MySQL 5.7+/8.x**; el SQL también se
 ha comprobado con MariaDB 11.4. No requiere Supabase ni servicios de terceros.
+
+## Interfaz y eliminación directa en 2.1.1
+
+- La barra separa documento/distribución, guardado/colaboración y herramientas de
+  historial/descarga en grupos alineados. Guardar ahora usa el botón principal verde.
+  El LED y los botones de edición quedan alineados y se adaptan al ancho móvil.
+- Los selectores, campos y filtros de Mis proyectos, Colaboración y Equipos comparten
+  altura, tipografía, bordes y fondo. Los filtros muestran sus etiquetas encima de
+  cada campo y las casillas quedan alineadas con su texto.
+- **Mis proyectos → Eliminar** aparece en proyectos activos y archivados para su
+  propietario privado o un administrador del equipo. No hace falta archivar antes.
+  Requiere escribir el nombre exacto, conserva las comprobaciones de permisos y
+  no permite eliminar un proyecto que otra sesión está editando. Abrir o cancelar
+  la confirmación no libera tu edición. La eliminación borra HTML, versiones,
+  comentarios y actividad; las imágenes externas permanecen en sus servidores.
+- El espacio reservado para los avisos de guardado y la copia se conserva para
+  evitar saltos en la altura del código y la vista previa.
+
+Actualizar desde 2.1.0 no requiere nuevas variables ni migraciones de MySQL.
+Despliega el código y recarga con Ctrl+F5. Comprobación de navegador: con MySQL
+exclusivo de pruebas y Playwright, `node checks/workspace-layout-ui.mjs`.
 
 ## Traspaso de edición e interfaz estable en 2.1.0
 
@@ -124,7 +145,7 @@ El equipo debe conservar al menos un administrador activo. Una cuenta puede pert
 - **Limpiar versiones antiguas** conserva las últimas N, las protegidas, aprobadas, comentadas y
   las históricas sin metadatos de protección. Los puntos con nombre y las versiones de revisión
   nacen protegidos. Un administrador puede quitar protección a versiones no aprobadas desde Historial.
-- **Eliminar definitivamente** aparece en proyectos archivados para su propietario privado o un
+- **Eliminar** aparece en proyectos activos y archivados para su propietario privado o un
   administrador del equipo. Exige escribir el nombre exacto y no admite una edición activa.
   Elimina HTML, versiones, comentarios y actividad; no elimina imágenes externas.
 - Equipos permite descargar una **copia JSON del equipo** (solo administradores) o del espacio privado.

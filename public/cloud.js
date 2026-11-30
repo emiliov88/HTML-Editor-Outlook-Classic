@@ -1,4 +1,4 @@
-import {createCollaborationUI,statusNames} from './collaboration-ui.js?v=2.1.0';
+import {createCollaborationUI,statusNames} from './collaboration-ui.js?v=2.1.1';
 import { saveDelay, DEFAULT_VERSION_INTERVAL } from './save-policy.js?v=1.7.0';
 import { compareVersions } from './workbench.js?v=1.5.10';
 
@@ -264,7 +264,7 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
   function projectCard(item) {
     const card=element('article',undefined,'cloud-project-card'),body=element('div'),actions=element('div',undefined,'cloud-card-actions');
     body.append(element('h3',item.name),element('p',`${item.archived?'Archivado · ':''}${item.fileName} · ${date(item.updatedAt)}`));
-    const action=(label,callback)=>{if(['Renombrar','Archivar','Desarchivar'].includes(label)&&!['admin','editor'].includes(item.role||'admin'))return;const button=element('button',label,'cloud-button');button.addEventListener('click',()=>void run($('projectsError'),callback,button));actions.append(button);};
+    const action=(label,callback,kind='')=>{if(['Renombrar','Archivar','Desarchivar'].includes(label)&&!['admin','editor'].includes(item.role||'admin'))return;const button=element('button',label,'cloud-button'+(kind?' '+kind:''));if(kind==='danger-button')button.title='Eliminar definitivamente el proyecto y su historial';button.addEventListener('click',()=>void run($('projectsError'),callback,button));actions.append(button);};
     const openTab=()=>[...tabs.values()].find(tab=>!tab.localOnly&&tab.project?.id===item.id);
     action('Abrir',async()=>{await openProject(item.id);$('projectsDialog').close();});
     action('Renombrar',async()=>{
@@ -289,7 +289,7 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
       const link=element('a');link.href='/api/cloud/projects/'+item.id+'/export';link.download='proyecto-'+item.id+'.json';document.body.append(link);link.click();link.remove();
     });
     body.append(element('p',`${item.teamName||'Privado'} · ${statusNames[item.status]||'Borrador'}${item.folder?' · '+item.folder:''}${item.tags?' · #'+item.tags:''}${item.dueDate?' · Entrega '+item.dueDate:''}`));
-    if(item.archived&&(item.role||'admin')==='admin')action('Eliminar definitivamente',()=>collaboration.openDelete(item));
+    if((item.role||'admin')==='admin')action('Eliminar',()=>collaboration.openDelete(item),'danger-button');
     card.append(body,actions);return card;
   }
   function filterProjects() {

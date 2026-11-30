@@ -84,15 +84,22 @@ test('MySQL: equipos, permisos, edición exclusiva, revisión, comentarios y adm
   await ok('/teams/'+team.id,root,'PATCH',{name:'Marketing',storageMB:10});const storage=await ok('/teams/'+team.id,root);assert.ok(storage.used>storage.limit);const before=await ok(route,root),count=(await ok(route+'/versions',root)).versions.length;assert.equal((await request(route,{method:'PUT',session:root,body:{...before,lockToken:rootLock.token}})).status,413);assert.equal((await ok(route,root)).html,before.html);assert.equal((await ok(route+'/versions',root)).versions.length,count);
   await ok('/teams/'+team.id,root,'PATCH',{name:'Marketing',storageMB:20});await ok(route+'/lock',root,'POST',{action:'release',token:rootLock.token});
  });
- await t.test('limpieza conserva aprobaciones y comentarios; eliminar exige archivar, nombre exacto y edición libre',async()=>{
+ await t.test('limpieza conserva aprobaciones y comentarios; eliminar exige nombre exacto y edición libre',async()=>{
   rootLock=await ok(route+'/lock',root,'POST',{});let commented;
   for(let i=0;i<4;i++){await admin.query('UPDATE `'+database+'`.hcl_versions SET created_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 5 MINUTE) WHERE project_id=?',[id]);const p=await ok(route,root);await ok(route,root,'PUT',{...p,html:'<p>Automática '+i+'</p>',lockToken:rootLock.token});if(i===0){commented=(await ok(route+'/versions',root)).versions[0].id;await ok(route+'/comments',users.reviewer,'POST',{versionId:commented,body:'Conservar este contexto'},201);}}
   const cleanup=await ok(route+'/cleanup',root,'POST',{keep:1,lockToken:rootLock.token});assert.ok(cleanup.removed>0);assert.equal((await ok(route+'/versions/'+approvedId,root)).approved,true);assert.equal((await ok(route+'/versions/'+commented,root)).id,commented);
   assert.equal((await request(route+'/protect/'+approvedId,{method:'PATCH',session:root,body:{protected:false,lockToken:rootLock.token}})).status,400);
-  project=await ok(route,root);assert.equal((await request(route,{method:'DELETE',session:root,body:{confirmName:project.name,revision:project.revision}})).status,400);
+  project=await ok(route,root);assert.equal((await request(route,{method:'DELETE',session:root,body:{confirmName:project.name,revision:project.revision}})).status,423);
   project=await ok(route,root,'PATCH',{archived:true,revision:project.revision,lockToken:rootLock.token});assert.equal((await request(route,{method:'DELETE',session:root,body:{confirmName:project.name,revision:project.revision}})).status,423);
   await ok(route+'/lock',root,'POST',{action:'release',token:rootLock.token});assert.equal((await request(route,{method:'DELETE',session:root,body:{confirmName:'wrong',revision:project.revision}})).status,400);
   await ok(route,root,'DELETE',{confirmName:project.name,revision:project.revision});assert.equal((await request(route,{session:root})).status,404);assert.equal((await ok('/teams/'+team.id,root)).used,0);
+ });
+ await t.test('elimina directamente un proyecto activo con autorización, nombre exacto y revisión vigente',async()=>{
+  const active=await ok('/projects',root,'POST',{name:'Eliminar activo',fileName:'activo.html',html:'<p>Activo</p>'},201),path='/projects/'+active.id;
+  assert.equal(active.archived,false);assert.equal((await request(path,{method:'DELETE',session:users.reader,body:{confirmName:active.name,revision:active.revision}})).status,404);
+  assert.equal((await request(path,{method:'DELETE',session:root,body:{confirmName:'nombre incorrecto',revision:active.revision}})).status,400);
+  assert.equal((await request(path,{method:'DELETE',session:root,body:{confirmName:active.name,revision:active.revision+1}})).status,409);
+  await ok(path,root,'DELETE',{confirmName:active.name,revision:active.revision});assert.equal((await request(path,{session:root})).status,404);
  });
  await t.test('un equipo siempre conserva un administrador y no se borran datos al reducir cuotas',async()=>{
   assert.equal((await request('/teams/'+team.id+'/members',{method:'PUT',session:root,body:{email:'root@example.test',role:null}})).status,400);

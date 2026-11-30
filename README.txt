@@ -1,3 +1,12 @@
+VERSIÓN 2.1.1 · ALINEACIÓN, FORMULARIOS Y ELIMINACIÓN DIRECTA
+
+Barra de acciones y estado de edición alineados; Guardar ahora es un botón
+principal. Selectores, campos y filtros comparten el estilo de la aplicación.
+Mis proyectos muestra Eliminar en proyectos activos y archivados, con permisos,
+nombre exacto y comprobación de edición activa. Cancelar conserva tu turno.
+No requiere migraciones nuevas ni variables al actualizar desde 2.1.0.
+Tras desplegar, recarga con Ctrl+F5. Lee README.md para más información.
+
 VERSIÓN 2.1.0 · TRASPASO DE EDICIÓN Y AVISOS SIN SALTOS
 
 Tomar edición pide confirmación, guarda automáticamente la sesión anterior,
