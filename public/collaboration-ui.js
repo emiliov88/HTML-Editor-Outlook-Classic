@@ -1,3 +1,4 @@
+import {createEditControl} from './edit-control.js?v=2.1.0';
 import {versionDifference} from './version-diff.js?v=2.0.0';
 const $=id=>document.getElementById(id);
 const node=(tag,text,className)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(className)el.className=className;return el;};
@@ -7,39 +8,49 @@ const roleNames={admin:'Administrador',editor:'Editor',reviewer:'Revisor',reader
 const option=(value,label)=>{const el=node('option',label);el.value=value;return el;};
 const download=path=>{const link=node('a');link.href='/api/cloud'+path;link.download='';document.body.append(link);link.click();link.remove();};
 
-export function createCollaborationUI({api,getUser,getCsrf,getActive,getTabs,flush,flushAll,refreshProjects,openProject,refreshView,setReadonly,toast,discardProject}) {
-  let teams=[],details=null,projectId=null,anchor=null,deleteItem=null,activityCursor=null,selectedTeam=null,versionItems=[],selectedVersion=null,polling=false,knownUser;
+export function createCollaborationUI({api,getUser,getCsrf,getActive,getTabs,flush,flushAll,prepareEditor,persistDraft,preservePending,refreshProjects,openProject,refreshView,setReadonly,toast,discardProject}) {
+  let teams=[],details=null,projectId=null,anchor=null,deleteItem=null,activityCursor=null,selectedTeam=null,versionItems=[],selectedVersion=null,polling=false,knownUser,editControl;
   const active=()=>getActive();
   const hasEditRole=tab=>!tab?.project||['admin','editor'].includes(tab.project.role||'admin');
-  const writable=tab=>!tab?.project||(!tab.localOnly&&hasEditRole(tab)&&(!tab.project.teamId||Boolean(tab.leaseToken)));
+  const writable=tab=>!tab?.project||(!tab.localOnly&&hasEditRole(tab)&&(!tab.project.teamId||(Boolean(tab.leaseToken)&&!tab.editOffline)));
   const run=async(id,action)=>{const box=$(id);box.textContent='';try{return await action();}catch(error){box.textContent=error.message;}};
   const same=()=>active()?.project?.id===projectId;
   function sync(){
     const tab=active(),user=getUser(),shared=Boolean(user&&tab?.project?.teamId&&!tab.localOnly);
-    if(knownUser!==user?.id){knownUser=user?.id;teams=[];details=projectId=anchor=deleteItem=selectedTeam=selectedVersion=null;versionItems=[];for(const id of ['teamsDialog','collaborationDialog','notificationsDialog','deleteProjectDialog'])if($(id).open)$(id).close();for(const id of ['teamMembers','projectComments','projectActivity','projectAccessList','notificationList'])$(id).replaceChildren();$('commentBody').value=$('commentContextHtml').value='';$('notificationCount').textContent='0';}
+    if(knownUser!==user?.id){editControl?.reset();knownUser=user?.id;teams=[];details=projectId=anchor=deleteItem=selectedTeam=selectedVersion=null;versionItems=[];for(const id of ['teamsDialog','collaborationDialog','notificationsDialog','deleteProjectDialog'])if($(id).open)$(id).close();for(const id of ['teamMembers','projectComments','projectActivity','projectAccessList','notificationList'])$(id).replaceChildren();$('commentBody').value=$('commentContextHtml').value='';$('notificationCount').textContent='0';}
     $('teamsButton').hidden=$('notificationsButton').hidden=!user;$('collaborationButton').hidden=!(user&&tab?.project&&!tab.localOnly);$('teamEditBar').hidden=!shared;
-    $('teamEditStatus').textContent=shared?(tab.leaseToken?'Estás editando · '+tab.project.teamName:(tab.lockMessage||'Solo lectura · '+roleNames[tab.project.role])):'';
-    $('requestEdit').hidden=!shared||!hasEditRole(tab)||Boolean(tab.leaseToken);$('finishEdit').hidden=!shared||!tab.leaseToken;
-    $('saveProjectButton').disabled=Boolean(tab?.project&&!writable(tab));
+    let label='',led='free';
+    if(shared){
+      if(tab.editOffline){led='offline';label=tab.lockMessage||'Conexión interrumpida · verificando la edición';}
+      else if(tab.editBusy||tab.handoffFrozen||tab.takingEdit||tab.editState?.handoff){led='waiting';label=tab.editBusy||'Preparando traspaso de edición…';}
+      else if(tab.leaseToken){led='mine';label='Estás editando · '+tab.project.teamName;}
+      else if(tab.editState?.lock){led='other';label=tab.editState.lock.holder+' está editando · Solo lectura';}
+      else {label='Proyecto disponible'+(!hasEditRole(tab)?' · '+roleNames[tab.project.role]:'');}
+    }
+    $('teamEditStatus').dataset.state=led;$('teamEditStatus').title=label;
+    if($('editStatusLabel').textContent!==label)$('editStatusLabel').textContent=label;
+    $('requestEdit').hidden=!shared||!hasEditRole(tab)||Boolean(tab.leaseToken);$('requestEdit').disabled=Boolean(tab?.takingEdit||tab?.editState?.handoff);$('finishEdit').hidden=!shared||!tab.leaseToken;
+    $('finishEdit').disabled=$('reloadSharedProject').disabled=Boolean(tab?.handoffFrozen||tab?.takingEdit);
+    $('saveProjectButton').disabled=Boolean(tab?.project&&(!writable(tab)||tab.handoffFrozen||tab.takingEdit));
     $('saveProjectCopy').hidden=!user||!(tab?.conflict||(tab?.error&&tab?.dirty));
-    setReadonly(Boolean(tab?.project&&!tab.localOnly&&!writable(tab)));
+    setReadonly(Boolean(tab?.project&&!tab.localOnly&&(!writable(tab)||tab.handoffFrozen||tab.takingEdit||tab.editBusy)));
   }
-  async function release(tab){if(!tab?.leaseToken)return;const token=tab.leaseToken;tab.leaseToken=null;clearTimeout(tab.versionTimer);sync();try{await api('/projects/'+tab.project.id+'/lock',{method:'POST',body:{action:'release',token}});}catch{/* Lease expires after 90 seconds even when offline. */}}
+  async function release(tab){if(!tab?.leaseToken)return;const token=tab.leaseToken;tab.leaseToken=null;tab.editState=null;tab.editOffline=false;tab.editBusy='';clearTimeout(tab.versionTimer);sync();try{await api('/projects/'+tab.project.id+'/lock',{method:'POST',body:{action:'release',token}});}catch{/* Lease expires after 90 seconds even when offline. */}}
   async function acquire(tab){
     if(!tab?.project?.teamId||!hasEditRole(tab)){sync();return;}
-    tab.lockMessage='Solicitando edición…';sync();
+    tab.lockMessage='';tab.editBusy='Comprobando la edición…';sync();
     try {
       const lock=await api('/projects/'+tab.project.id+'/lock',{method:'POST',body:{action:'acquire',...(tab.leaseToken?{token:tab.leaseToken}:{})}});
-      tab.leaseToken=lock.token;
+      tab.leaseToken=lock.token;tab.editOffline=false;tab.leaseFreshUntil=Date.now()+80000;tab.lastLeaseRenew=Date.now();
       if(tab!==active()){await release(tab);return;}
       const latest=await api('/projects/'+tab.project.id);
       if(tab.dirty&&latest.revision!==tab.project.revision){tab.conflict=true;await release(tab);throw Error('El documento cambió. Guarda tus cambios como copia antes de volver a abrirlo.');}
       if(!tab.dirty&&latest.revision!==tab.project.revision){tab.project=latest;tab.document={...latest};tab.name=latest.name;tab.view=null;refreshView(tab);}
       else tab.project={...tab.project,...latest};
-      tab.lockMessage='';sync();
-    }catch(error){tab.lockMessage=error.message;tab.leaseToken=null;if(tab.dirty)tab.conflict=true;sync();}
+      tab.lockMessage='';tab.editBusy='';sync();
+    }catch(error){tab.lockMessage=error.message;tab.editBusy='';tab.leaseToken=null;if(tab.dirty)tab.conflict=true;sync();}
   }
-  async function activate(tab){sync();if(tab?.project?.teamId)await acquire(tab);sync();}
+  async function activate(tab){sync();if(tab?.project?.teamId){await acquire(tab);await editControl.refresh(tab);}sync();}
   async function refreshTeams(){
     const selected=$('projectTeamFilter').value,userId=getUser()?.id,result=await api('/teams');if(getUser()?.id!==userId)return;teams=result.teams;
     $('projectTeamFilter').replaceChildren(option('all','Todos mis espacios'),option('private','Mi espacio privado'),...teams.map(t=>option(t.id,t.name)));
@@ -108,22 +119,23 @@ export function createCollaborationUI({api,getUser,getCsrf,getActive,getTabs,flu
   $('backupCurrentProject').addEventListener('click',()=>{if(same())download('/projects/'+projectId+'/export');});
   $('finishEdit').addEventListener('click',()=>void (async()=>{const tab=active();if(!await flush()){toast('Guarda o descarga los cambios pendientes antes de terminar.');return;}await release(tab);tab.lockMessage='Edición terminada · solo lectura';sync();})());
   $('reloadSharedProject').addEventListener('click',()=>void(async()=>{const tab=active();if(!tab?.project)return;if(!await flush()){toast('Conserva los cambios pendientes antes de actualizar.');return;}try{const latest=await api('/projects/'+tab.project.id);if(tab!==active())return;tab.project=latest;tab.document={...latest};tab.name=latest.name;tab.view=null;tab.status='Guardado · '+latest.name;refreshView(tab);sync();toast('Proyecto actualizado.');}catch(error){toast(error.message);}})());
-  $('requestEdit').addEventListener('click',()=>void acquire(active()));
+  $('requestEdit').addEventListener('click',()=>void editControl.take());
   for(const id of ['projectTeamFilter','projectStatusFilter','projectFolderFilter','projectAssignedFilter'])$(id).addEventListener(id==='projectFolderFilter'?'input':'change',()=>document.dispatchEvent(new Event('project-library-filter')));
   async function notifications(show=false){if(!getUser())return;const userId=getUser().id,result=await api('/notifications');if(getUser()?.id!==userId)return;$('notificationCount').textContent=result.unread;if(!show)return;$('notificationList').replaceChildren();for(const item of result.items){const row=node('article',undefined,'collaboration-row'+(item.seen?'':' unread'));row.append(node('p',item.message),node('small',date(item.createdAt)));const read=node('button',item.projectId?'Abrir proyecto':'Marcar leída','cloud-button');read.addEventListener('click',()=>void run('notificationsError',async()=>{await api('/notifications',{method:'PATCH',body:{id:item.id}});if(item.projectId){$('notificationsDialog').close();await openProject(item.projectId);}await notifications(true);}));row.append(read);$('notificationList').append(row);}if(!result.items.length)$('notificationList').append(node('p','No hay notificaciones.'));}
   $('notificationsButton').addEventListener('click',()=>{$('notificationsDialog').showModal();void run('notificationsError',()=>notifications(true));});$('closeNotifications').addEventListener('click',()=>$('notificationsDialog').close());$('readAllNotifications').addEventListener('click',()=>void run('notificationsError',async()=>{await api('/notifications',{method:'PATCH',body:{}});await notifications(true);}));
   $('closeDeleteProject').addEventListener('click',()=>$('deleteProjectDialog').close());
   $('deleteProjectForm').addEventListener('submit',event=>{event.preventDefault();void run('deleteProjectError',async()=>{if(!deleteItem)return;const current=await api('/projects/'+deleteItem.id);await api('/projects/'+deleteItem.id,{method:'DELETE',body:{confirmName:$('deleteProjectName').value,revision:current.revision}});discardProject(deleteItem.id);$('deleteProjectDialog').close();await refreshProjects();toast('Proyecto e historial eliminados definitivamente.');});});
-  const poll=setInterval(async()=>{if(!getUser()||polling)return;polling=true;try{await notifications();const tab=active(),token=tab?.leaseToken;if(token){try{await api('/projects/'+tab.project.id+'/lock',{method:'POST',body:{action:'renew',token}});}catch(error){if(tab.leaseToken===token){tab.leaseToken=null;tab.lockMessage=error.message;if(tab.dirty)tab.conflict=true;clearTimeout(tab.saveTimer);clearTimeout(tab.versionTimer);sync();toast('Se perdió la edición. Conserva los cambios pendientes como copia.');}}}}catch{/* Notifications retry next interval. */}finally{polling=false;}},25000);
-  window.addEventListener('pagehide',()=>{const tab=active();if(tab?.leaseToken&&getUser())void fetch('/api/cloud/projects/'+tab.project.id+'/lock',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':getCsrf()},body:JSON.stringify({action:'release',token:tab.leaseToken}),keepalive:true});});
+  editControl=createEditControl({api,getUser,getActive,getTabs,prepareEditor,flush,persistDraft,preservePending,refreshView,sync,hasEditRole,toast});
+  const poll=setInterval(async()=>{if(!getUser()||polling)return;polling=true;try{await notifications();}catch{/* Retry on next interval. */}finally{polling=false;}},25000);
+  window.addEventListener('pagehide',()=>{const tab=active();if(tab?.leaseToken&&getUser())void fetch('/api/cloud/projects/'+tab.project.id+'/lock',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':getCsrf()},body:JSON.stringify({action:'release',token:tab.leaseToken}),keepalive:true}).catch(()=>{});});
   return {
-    sync,activate,release,writable,hasEditRole,refreshTeams,notifications,
+    sync,activate,release,writable,hasEditRole,refreshTeams,notifications,leaseRejected:tab=>editControl.refresh(tab),
     changedTab(){anchor=null;if($('collaborationDialog').open)$('collaborationDialog').close();},
     filter(item){const space=$('projectTeamFilter').value,status=$('projectStatusFilter').value,folder=$('projectFolderFilter').value.trim().toLowerCase();return (space==='all'||(space==='private'?!item.teamId:item.teamId===space))&&(!status||item.status===status)&&(!folder||item.folder.toLowerCase().includes(folder))&&(!$('projectAssignedFilter').checked||[item.assigneeId,item.reviewerId].includes(getUser()?.id));},
     async openDelete(item){const tab=getTabs().find(t=>t.project?.id===item.id);if(tab?.dirty)throw Error('Guarda o descarga los cambios pendientes antes de eliminar.');await release(tab);deleteItem=item;$('deleteProjectName').value='';$('deleteProjectError').textContent='';$('deleteProjectWarning').textContent='Se eliminarán «'+item.name+'», todas sus versiones, comentarios y actividad. Las imágenes externas se conservan. Escribe su nombre para confirmar.';$('deleteProjectDialog').showModal();},
     versionSelected(saved){selectedVersion=saved;$('projectVersionDiff').textContent=versionDifference(active()?.document?.html||'',saved.html);$('protectProjectVersion').hidden=active()?.project?.role!=='admin'||!writable(active());$('protectProjectVersion').textContent=saved.protected?'Quitar protección':'Proteger versión';$('protectProjectVersion').disabled=Boolean(saved.approved);},
     async protectSelected(){if(!selectedVersion||!active()?.project)return;await api('/projects/'+active().project.id+'/protect/'+selectedVersion.id,{method:'PATCH',body:{protected:!selectedVersion.protected}});selectedVersion.protected=!selectedVersion.protected;this.versionSelected(selectedVersion);},
     async endAll(){for(const tab of getTabs())await release(tab);},
-    stop:()=>clearInterval(poll)
+    stop:()=>{clearInterval(poll);editControl.stop();}
   };
 }

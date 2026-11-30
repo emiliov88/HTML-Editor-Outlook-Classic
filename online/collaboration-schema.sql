@@ -92,3 +92,33 @@ CREATE TABLE IF NOT EXISTS hcl_notifications (
  FOREIGN KEY(user_id) REFERENCES hcl_users(id) ON DELETE CASCADE,
  FOREIGN KEY(project_id) REFERENCES hcl_projects(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS hcl_edit_handoffs (
+ project_id CHAR(36) CHARACTER SET ascii PRIMARY KEY,
+ id CHAR(36) CHARACTER SET ascii NOT NULL UNIQUE,
+ team_id CHAR(36) CHARACTER SET ascii NOT NULL,
+ requester_id CHAR(36) CHARACTER SET ascii NOT NULL,
+ requester_session CHAR(64) CHARACTER SET ascii NOT NULL,
+ proposed_hash CHAR(64) CHARACTER SET ascii NOT NULL,
+ old_user_id CHAR(36) CHARACTER SET ascii NULL,
+ old_session CHAR(64) CHARACTER SET ascii NULL,
+ old_token_hash CHAR(64) CHARACTER SET ascii NULL,
+ old_name VARCHAR(160) NULL,
+ phase VARCHAR(16) NOT NULL DEFAULT 'pending',
+ saved TINYINT NULL,
+ ready_after DATETIME(3) NOT NULL,
+ expires_at DATETIME(3) NOT NULL,
+ FOREIGN KEY(project_id) REFERENCES hcl_projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS hcl_edit_events (
+ id CHAR(36) CHARACTER SET ascii PRIMARY KEY,
+ project_id CHAR(36) CHARACTER SET ascii NOT NULL,
+ old_user_id CHAR(36) CHARACTER SET ascii NULL,
+ old_session CHAR(64) CHARACTER SET ascii NULL,
+ old_token_hash CHAR(64) CHARACTER SET ascii NULL,
+ new_name VARCHAR(160) NOT NULL,
+ new_token_hash CHAR(64) CHARACTER SET ascii NOT NULL,
+ recovery_needed TINYINT NOT NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ INDEX(project_id,old_token_hash),
+ FOREIGN KEY(project_id) REFERENCES hcl_projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -12,6 +12,7 @@ const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
   ['/boot.js', ['boot.js', 'text/javascript; charset=utf-8']],
+  ['/edit-control.js', ['edit-control.js', 'text/javascript; charset=utf-8']],
   ['/collaboration-ui.js', ['collaboration-ui.js', 'text/javascript; charset=utf-8']],
   ['/version-diff.js', ['version-diff.js', 'text/javascript; charset=utf-8']],
   ['/cloud.js', ['cloud.js', 'text/javascript; charset=utf-8']],

@@ -26,7 +26,7 @@ export async function collaborationRoute({path,req,url,store,user,sessionHash,bo
     }
     if(['POST','PATCH','PUT','DELETE'].includes(req.method)){
       const input={...await body(req,16384),sessionHash};
-      if(action==='lock'&&!item&&req.method==='POST'){if(!['acquire','renew','release','force'].includes(input.action||'acquire'))throw fail(400,'Acción no válida.');json(200,await c.lease(user.id,id,input,sessionHash,input.action||'acquire'));return true;}
+      if(action==='lock'&&!item&&req.method==='POST'){if(!['acquire','renew','release','force','inspect','handoff-request','handoff-ack','handoff-complete','handoff-cancel'].includes(input.action||'acquire'))throw fail(400,'Acción no válida.');json(200,await c.lease(user.id,id,input,sessionHash,input.action||'acquire'));return true;}
       if(action==='metadata'&&req.method==='PATCH'&&!item){json(200,await c.metadata(user.id,id,input));return true;}
       if(action==='share'&&req.method==='POST'&&!item){json(200,await c.share(user.id,id,input));return true;}
       if(action==='access'&&req.method==='PUT'&&!item){json(200,await c.setAccess(user.id,id,input));return true;}

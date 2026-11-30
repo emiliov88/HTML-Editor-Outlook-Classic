@@ -1,4 +1,4 @@
-# HTML Editor · Outlook Classic — 2.0.0
+# HTML Editor · Outlook Classic — 2.1.0
 
 Editor y visor de HTML para correo, con código y vista previa sincronizados.
 La vista Classic es una aproximación: no contiene el motor Word de Outlook.
@@ -7,6 +7,50 @@ La versión 1.6.0 añadió **Mis proyectos**: cuentas de usuario, espacios priva
 autoguardado, historial permanente, restauración, exportación y recuperación
 de borradores. Funciona con **Node.js 22+ y MySQL 5.7+/8.x**; el SQL también se
 ha comprobado con MariaDB 11.4. No requiere Supabase ni servicios de terceros.
+
+## Traspaso de edición e interfaz estable en 2.1.0
+
+- **Tomar edición** abre una confirmación que identifica al editor actual. Al confirmar,
+  la sesión anterior guarda automáticamente su código y termina la edición visual activa.
+  Se conserva una versión protegida de recuperación (se reutiliza la última si coincide).
+  El servidor transfiere el bloqueo y devuelve el documento actualizado en una sola transacción.
+  La nueva sesión solo permite escribir después de cargar ese HTML.
+- El editor anterior recibe un popup con el nombre de quien ha tomado la edición y pasa
+  a solo lectura, sin tener que pulsar Terminar edición. Actividad registra quién tomó el turno.
+- El estado se consulta cada **2 segundos**, también para lectores: **LED verde** cuando
+  editas tú, **rojo** cuando edita otra persona, **gris** cuando está disponible y **ámbar**
+  mientras se prepara el traspaso o no se puede verificar la conexión. El texto identifica
+  al editor y complementa el color. Las sesiones activas siguen renovando su bloqueo.
+- Si la sesión anterior no responde en **12 segundos**, se puede tomar el último HTML
+  guardado en el servidor. Si no pudo guardar (por ejemplo, por una imagen local o cuota),
+  también se avisa de los posibles cambios locales pendientes. Esos cambios permanecen
+  en su pestaña y se intenta guardar un borrador local. No se afirma que se hayan subido.
+- Si vuelves a tomar un proyecto teniendo cambios pendientes en la pestaña, la confirmación
+  indica que se conservarán en una **pestaña temporal de Recuperación**. Después se carga
+  el documento del servidor. Esa copia local no se sube automáticamente; descárgala o
+  corrígela y usa Guardar en mi cuenta para conservarla online.
+- Las solicitudes simultáneas se serializan. Si cambia el editor durante la confirmación,
+  se exige confirmar de nuevo. Los tokens anteriores dejan de servir al completar el
+  traspaso. Las solicitudes abandonadas caducan; no dejan a la sesión anterior congelada
+  indefinidamente. Un punto de recuperación que no pueda guardarse por cuota cancela
+  la transferencia, conservando la edición anterior.
+- Los avisos de guardado, incluida la validación de imágenes externas, ocupan un espacio
+  fijo de una línea. El botón **!** abre el mensaje completo. El espacio de Guardar como
+  copia y la marca de edición también se reserva: aparecer o desaparecer un error no
+  cambia la altura del código ni de la vista previa. Se ha comprobado en escritorio,
+  pantalla completa y ancho móvil. Las reglas de URL externas se mantienen.
+
+**Actualizar desde 2.0.0:** esta versión añade las tablas `hcl_edit_handoffs` y
+`hcl_edit_events` mediante la migración existente. Ejecuta `npm run db:migrate`, o usa
+`DB_AUTO_MIGRATE=true` en el primer arranque y vuelve después a `false`. En phpMyAdmin
+puedes volver a importar `online/collaboration-schema.sql`, que usa CREATE TABLE IF NOT EXISTS.
+No hay variables nuevas ni cambios destructivos sobre proyectos existentes. Tras desplegar,
+reinicia la aplicación y recarga **cada sesión de usuario** con Ctrl+F5 para activar los
+popups y el guardado previo en todos los navegadores.
+
+Pruebas del protocolo: `TEST_MYSQL=1` y `TEST_DB_*`, después `npm test`. Comprobación
+del flujo con tres sesiones y dimensiones de los paneles: `node checks/edit-handoff-ui.mjs`
+con la misma configuración de MySQL exclusivo de pruebas y Playwright de los otros checks.
 
 ## Colaboración en 2.0.0
 
@@ -38,7 +82,7 @@ El equipo debe conservar al menos un administrador activo. Una cuenta puede pert
 - Al abrir un proyecto de equipo, un editor solicita un bloqueo en el servidor. Si ya está
   ocupado, abre en solo lectura mostrando quién edita. **Actualizar proyecto** permite
   consultar la última versión guardada sin tomar la edición. Los lectores y revisores abren en solo lectura.
-- **Terminar edición** guarda primero y libera el bloqueo; **Solicitar edición** permite tomarlo.
+- **Terminar edición** guarda primero y libera el bloqueo; **Tomar edición** permite obtenerlo con confirmación, incluso si otra persona lo tiene.
   Cambiar de pestaña, cerrar el documento o cerrar sesión libera la edición propia después de guardar.
 - El bloqueo dura 90 segundos y se renueva cada 25 segundos mientras se mantiene la sesión activa.
   Un cierre abrupto o una desconexión no dejan un bloqueo permanente. El administrador del equipo

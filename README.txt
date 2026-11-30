@@ -1,3 +1,20 @@
+VERSIÓN 2.1.0 · TRASPASO DE EDICIÓN Y AVISOS SIN SALTOS
+
+Tomar edición pide confirmación, guarda automáticamente la sesión anterior,
+conserva recuperación y carga el HTML actualizado antes de permitir editar.
+El editor anterior recibe un popup y pasa a solo lectura. LED verde propio,
+rojo para otro editor, gris disponible y ámbar durante traspaso/desconexión.
+El estado se actualiza cada dos segundos. Si la sesión anterior no responde,
+se usa el último HTML guardado después de doce segundos, con aviso explícito.
+Los cambios locales pendientes pueden conservarse en una pestaña Recuperación.
+La alerta de imágenes tiene espacio fijo y un botón ! para ver el detalle;
+no hace cambiar de altura los paneles de código y vista previa.
+
+MIGRACIÓN MYSQL: npm run db:migrate, o DB_AUTO_MIGRATE=true en el primer
+arranque y luego false. Añade dos tablas, sin borrar proyectos existentes.
+Tras desplegar, reinicia y recarga todas las sesiones con Ctrl+F5.
+Lee README.md para límites y recuperación cuando no se pudo guardar.
+
 VERSIÓN 2.0.0 · EQUIPOS Y COLABORACIÓN
 
 Lee README.md para instalación y uso. Añade equipos, roles, permisos por

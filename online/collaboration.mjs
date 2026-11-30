@@ -1,3 +1,4 @@
+import {createEditHandoff} from './edit-handoff.mjs';
 import {randomUUID} from 'node:crypto';
 import {fail,digest,opaqueToken,cleanName,normalizedEmail,validateDocument} from './security.mjs';
 
@@ -18,8 +19,8 @@ const selection=`SELECT p.*,pt.team_id,t.name AS team_name,tm.role AS member_rol
  LEFT JOIN hcl_project_meta pm ON pm.project_id=p.id`;
 
 export function createCollaborationStore({pool,tx,one,config,documentRow,documentBytes,snapshot,revisionCheck}) {
-  async function project(db,userId,id,lock=false) {
-    const row=await one(db,selection+' WHERE p.id=? AND ((pt.team_id IS NULL AND p.owner_id=?) OR tm.user_id IS NOT NULL)'+(lock?' FOR UPDATE':''),[userId,userId,id,userId]);
+  async function project(db,userId,id,lock=false,light=false) {
+    const row=await one(db,(light?selection.replace('p.*','p.id,p.owner_id,p.name,p.revision'):selection)+' WHERE p.id=? AND ((pt.team_id IS NULL AND p.owner_id=?) OR tm.user_id IS NOT NULL)'+(lock?' FOR UPDATE':''),[userId,userId,id,userId]);
     if(!row)throw fail(404,'Proyecto no encontrado.');return row;
   }
   function permission(row,allowed=['admin','editor']){if(!allowed.includes(row.effective_role))throw fail(403,'Tu rol no permite esta acción.');}
@@ -56,6 +57,7 @@ export function createCollaborationStore({pool,tx,one,config,documentRow,documen
   async function version(db,row,id){const saved=await one(db,'SELECT * FROM hcl_versions WHERE project_id=? AND id=?',[row.id,id]);if(!saved)throw fail(404,'Versión no encontrada.');return saved;}
   async function teamReserve(db,id,extra){const row=await one(db,'SELECT storage_limit FROM hcl_teams WHERE id=? FOR UPDATE',[id]);if(!row||await teamUsage(db,id)+extra>Number(row.storage_limit))throw fail(413,'El espacio del equipo está lleno. Exporta o limpia versiones antiguas.');}
   const memberList=async(db,id)=>(await db.execute('SELECT u.id,u.name,u.email,m.role FROM hcl_team_members m JOIN hcl_users u ON u.id=m.user_id WHERE m.team_id=? ORDER BY u.name',[id]))[0];
+  const handoffs=createEditHandoff({pool,tx,one,project,permission,currentLock,snapshot,reserveSnapshot,documentRow,audit,notify});
   return {
     project,permission,assertLease,audit,versionInfo,teamReserve,privateUsage,
     async listProjects(userId){return (await pool.execute(selection.replace('p.*','p.id,p.owner_id,p.name,p.file_name,p.revision,p.archived,p.updated_at,p.created_at')+' WHERE (pt.team_id IS NULL AND p.owner_id=?) OR tm.user_id IS NOT NULL ORDER BY p.updated_at DESC',[userId,userId,userId]))[0].map(row=>{const doc=documentRow(row);delete doc.html;return doc;});},
@@ -95,15 +97,16 @@ export function createCollaborationStore({pool,tx,one,config,documentRow,documen
       await db.execute('UPDATE hcl_projects SET revision=revision+1,updated_at=UTC_TIMESTAMP(3) WHERE id=?',[id]);await audit(db,id,userId,input.teamId?'Compartido con equipo':'Devuelto a privado');return documentRow(await project(db,userId,id));
     });},
     async setAccess(userId,id,input){return tx(async db=>{const row=await project(db,userId,id,true);permission(row,['admin']);if(!row.team_id)throw fail(400,'Comparte primero el proyecto con un equipo.');await assertLease(db,row,userId,input.lockToken,input.sessionHash);if(!uuid(input.userId)||!await one(db,'SELECT user_id FROM hcl_team_members WHERE team_id=? AND user_id=?',[row.team_id,input.userId]))throw fail(400,'La persona debe pertenecer al equipo.');if(input.role!==null&&!roles.has(input.role))throw fail(400,'Rol no válido.');if(input.role==='admin')throw fail(400,'La administración se asigna desde el equipo.');if(input.role===null)await db.execute('DELETE FROM hcl_project_access WHERE project_id=? AND user_id=?',[id,input.userId]);else await db.execute('INSERT INTO hcl_project_access(project_id,user_id,role) VALUES(?,?,?) ON DUPLICATE KEY UPDATE role=VALUES(role)',[id,input.userId,input.role]);await db.execute('DELETE FROM hcl_edit_locks WHERE project_id=? AND user_id=?',[id,input.userId]);const person=await one(db,'SELECT name FROM hcl_users WHERE id=?',[input.userId]);await audit(db,id,userId,'Permiso de proyecto',person.name+' · '+(roleNames[input.role]||'Heredado del equipo'));return {ok:true};});},
-    async lease(userId,id,input,sessionHash,action='acquire'){return tx(async db=>{
+    async lease(userId,id,input,sessionHash,action='acquire'){if(['inspect','handoff-request','handoff-ack','handoff-complete','handoff-cancel'].includes(action))return handoffs.handle(userId,id,input,sessionHash,action);return tx(async db=>{
       const row=await project(db,userId,id,true);if(!row.team_id)return {required:false};
       const existing=await currentLock(db,id);
       if(action==='release'){if(existing&&existing.user_id===userId&&existing.session_hash===sessionHash&&typeof input.token==='string'&&digest(input.token)===existing.token_hash)await db.execute('DELETE FROM hcl_edit_locks WHERE project_id=?',[id]);return {ok:true};}
-      if(action==='force'){permission(row,['admin']);await db.execute('DELETE FROM hcl_edit_locks WHERE project_id=?',[id]);await audit(db,id,userId,'Edición liberada por administrador');return {ok:true};}
+      if(action==='force'){permission(row,['admin']);await handoffs.cancel(db,id);await db.execute('DELETE FROM hcl_edit_locks WHERE project_id=?',[id]);await audit(db,id,userId,'Edición liberada por administrador');return {ok:true};}
       permission(row);
       const same=existing&&existing.user_id===userId&&existing.session_hash===sessionHash&&typeof input.token==='string'&&digest(input.token)===existing.token_hash;
       if(existing&&!same)throw fail(423,existing.holder+' está editando este proyecto.');
       if(action==='renew'&&!same)throw fail(423,'La edición ha caducado. Solicítala de nuevo.');
+      if(!same)await handoffs.guardAcquire(db,id);
       const token=same?input.token:opaqueToken();
       await db.execute('INSERT INTO hcl_edit_locks(project_id,user_id,session_hash,token_hash,expires_at) VALUES(?,?,?,?,DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 90 SECOND)) ON DUPLICATE KEY UPDATE user_id=VALUES(user_id),session_hash=VALUES(session_hash),token_hash=VALUES(token_hash),expires_at=VALUES(expires_at)',[id,userId,sessionHash,digest(token)]);
       return {required:true,token,expiresIn:90,holder:(await one(db,'SELECT name FROM hcl_users WHERE id=?',[userId])).name};
