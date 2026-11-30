@@ -1,9 +1,9 @@
-import { createCloudWorkspace } from './cloud.js?v=1.7.0';
+import { createCloudWorkspace } from './cloud.js?v=1.8.0';
 import { auditHtml, decodeHtml, normalizeAssetPath, processConditionals, deviceViewport, clampViewport, vmlBackgroundProperties } from './core.js?v=1.1.4';
 import { prepareMailHtml, buildEml } from './mail.js?v=1.1.2';
 import { annotateSource, cssImageUrls } from './workbench.js?v=1.5.10';
-import { createTools } from './tools.js?v=1.7.0';
-import { createSourceEditor } from './editor.js?v=1.7.0';
+import { createTools } from './tools.js?v=1.8.0';
+import { createSourceEditor } from './editor.js?v=1.8.0';
 import { loadPreferences, savePreferences, normalizePreferences } from './preferences.js?v=1.5.10';
 import { setupHelp } from './help.js?v=1.5.10';
 
@@ -203,7 +203,7 @@ function buildPreview(source, mode) {
   const allowedImages = $('remoteImages').checked ? 'data: https: http:' : 'data:';
   const csp = `default-src 'none'; script-src 'nonce-${view.token}'; style-src 'unsafe-inline'; img-src ${allowedImages}; font-src 'none'; connect-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`;
   const config = { token:view.token, marker:view.token, scroll:view.scroll, inspect:tools.inspecting(), editing:tools.editingFor(mode), resources:view.resources.filter(item => item.status === 'pending').map(item => ({ id:item.id, url:item.resolved })) };
-  const bridge = `<script nonce="${view.token}" src="${escapeHtml(location.origin)}/preview-bridge.js?v=1.5.10" data-config="${escapeHtml(JSON.stringify(config))}"></script>`;
+  const bridge = `<script nonce="${view.token}" src="${escapeHtml(location.origin)}/preview-bridge.js?v=1.8.0" data-config="${escapeHtml(JSON.stringify(config))}"></script>`;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="${escapeHtml(csp)}"><meta name="viewport" content="width=device-width, initial-scale=1"><style>html{color-scheme:light}body{font-family:Arial,sans-serif;margin:8px}a{cursor:default}img{color:#7a8b70;font:11px Arial}</style></head>${body.outerHTML.replace(/<\/body>$/i, bridge + '</body>')}</html>`;
 }
 function updateFrames() {

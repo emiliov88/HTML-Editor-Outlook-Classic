@@ -1,6 +1,7 @@
 import { SessionHistory, compareVersions } from './workbench.js?v=1.2.0';
 import { editableTextRanges, applyVisualChanges, minimalTextChange, inspectionRange, sourceSelectionCandidates } from './visual.js?v=1.5.10';
 import { maskConditionals } from './syntax.js?v=1.5.10';
+import { createStylePanel } from './style-panel.js?v=1.8.0';
 import { createStructureTools } from './structure-ui.js?v=1.5.10';
 
 const $ = id => document.getElementById(id);
@@ -45,7 +46,7 @@ export function createTools({ editor, state, render, updateEditor, jumpToLine, s
   const resetSourceSelection = () => {
     clearTimeout(sourceTimer); sourceSelection = false; sourceRevealModes.clear();
     for (const mode of views.keys()) post(mode,'source-selection',{nodeIds:[],reveal:false});
-    structureUi.reset();
+    structureUi.reset(); styles.reset();
   };
   const onSourceSelection = ({reveal = true} = {}) => {
     if (applyingVisual) return;
@@ -110,6 +111,11 @@ export function createTools({ editor, state, render, updateEditor, jumpToLine, s
     structureUi.setPath(mode,id); onSourceSelection({reveal:true});
   };
   const structureUi = createStructureTools({editor,state,getViews:() => views,navigate:navigateStructure,busy:() => visual || finishingVisual,prepare:() => { if (visual) { finishVisual(); return true; } return false; }});
+  const styles = createStylePanel({editor,getViews:()=>views,post,toast,
+    prepare:()=>!visual?Promise.resolve():new Promise(resolve=>{visualWaiters.push(resolve);finishVisual();}),
+    enableInspect:()=>{inspect=true;$('inspectButton').setAttribute('aria-pressed','true');$('inspectButton').textContent='✓ Selección activa';for(const mode of views.keys())post(mode,'inspect',{active:true});},
+    apply:changes=>{checkpoint('Antes de cambiar estilos');editor.applyStyleEdit(changes);render();}
+  });
   function refreshResources() {
     const list = $('resourceList'); list.replaceChildren();
     const filter = $('resourceFilter').value; let count = 0, problems = 0;
@@ -172,9 +178,11 @@ export function createTools({ editor, state, render, updateEditor, jumpToLine, s
       const grid = $('inspectorValues'); grid.replaceChildren();
       for (const [label, value] of values) grid.append(node('dt', label), node('dd', value));
       $('inspectorText').textContent = details.text;
-      $('inspectorPanel').hidden = false; showSource(mode, message.nodeId);
+      $('inspectorPanel').hidden = styles.active();
+      if(!styles.active())showSource(mode, message.nodeId);
+      styles.select(mode,view,entry,details);
     }
-    if (message.type === 'ready') { restoreScroll(mode); post(mode, 'inspect', { active:inspect }); post(mode,'visual-mode',{active:visual && mode === visualMode}); syncSourceSelection({mode}); if (finishingVisual && mode === visualMode) post(mode,'visual-flush'); if (visual && mode === visualMode && focusVisualId) { post(mode,'visual-focus',{id:focusVisualId}); focusVisualId = null; } }
+    if (message.type === 'ready') { styles.ready(mode,view); restoreScroll(mode); post(mode, 'inspect', { active:inspect }); post(mode,'visual-mode',{active:visual && mode === visualMode}); syncSourceSelection({mode}); if (finishingVisual && mode === visualMode) post(mode,'visual-flush'); if (visual && mode === visualMode && focusVisualId) { post(mode,'visual-focus',{id:focusVisualId}); focusVisualId = null; } }
   });
   $('inspectButton').addEventListener('click', () => {
     inspect = !inspect; $('inspectButton').setAttribute('aria-pressed', String(inspect));
@@ -186,6 +194,7 @@ export function createTools({ editor, state, render, updateEditor, jumpToLine, s
   $('visualButton').addEventListener('click',() => {
     if (visual) { finishVisual(); return; }
     resetSourceSelection();
+    $('stylePanel').hidden=true;$('stylesButton').setAttribute('aria-pressed','false');
     clearTimeout(state.timer); render();
     inspect = false; $('inspectButton').setAttribute('aria-pressed','false'); $('inspectButton').textContent = '⌖ Seleccionar elemento'; $('inspectHint').hidden = true; $('inspectorPanel').hidden = true;
     // One editable document at a time; comparison stays available after finishing.
@@ -234,7 +243,15 @@ export function createTools({ editor, state, render, updateEditor, jumpToLine, s
     if(historyTimer||!historyPending)return;
     historyTimer=setTimeout(()=>{historyTimer=null;if(historyPending){checkpoint();if($('historyDialog').open)refreshHistory(selectedVersion);}},Math.max(0,historyInterval-(Date.now()-historyLast)));
   }
-  $('historyButton').addEventListener('click', () => { checkpoint(); refreshHistory(selectedVersion); $('historyDialog').showModal(); });
+  $('historyButton').addEventListener('click', async () => {
+    if(visual)await new Promise(resolve=>{visualWaiters.push(resolve);finishVisual();});
+    checkpoint();refreshHistory(selectedVersion);
+    const request=new Event('history-open-request',{cancelable:true});
+    if(!document.dispatchEvent(request))return;
+    $('historyPermanentSection').hidden=true;$('sessionHistoryDetails').open=true;
+    $('historyScopeNotice').textContent='Recuperación temporal de esta pestaña. Estos puntos se pierden al cerrar o recargar la aplicación. Descarga tu HTML para conservarlo.';
+    $('historyDialog').showModal();
+  });
   $('closeHistory').addEventListener('click', () => $('historyDialog').close());
   $('versionSelect').addEventListener('change', event => showVersion(event.target.value));
   $('saveVersion').addEventListener('click', () => {
@@ -264,9 +281,9 @@ export function createTools({ editor, state, render, updateEditor, jumpToLine, s
     checkpoint, refreshResources, restoreScroll, syncSourceSelection, resetSourceSelection, onSourceSelection, inspecting:() => inspect,
     cancelVisual, applyingVisual:() => applyingVisual,
     deferRender:() => { if (!visual) return false; finishVisual(); return true; },
-    onSourceEdit:() => { if (visual && !applyingVisual) cancelVisual(); structureUi.pending(); },
+    onSourceEdit:() => { styles.invalidate(); if (visual && !applyingVisual) cancelVisual(); structureUi.pending(); },
     editingFor:mode => visual && mode === visualMode,
-    onModeChange:() => { if (visual) finishVisual(); },
+    onModeChange:() => { styles.reset(); if (visual) finishVisual(); },
     onEdit:() => { historyPending=true;scheduleHistory(); },
     resetScroll:() => { for (const view of views.values()) view.scroll = { x:0, y:0 }; },
     beginView:(mode, source) => { const scroll = views.get(mode)?.scroll || { x:0, y:0 }; const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2,'0')).join(''); const elements = new Map(), exclusions = [], masked = maskConditionals(source,mode); const view = { token, scroll, elements, exclusions, masked, nodes:new Map(), texts:editableTextRanges(source,mode,{elements,exclusions,masked}), changes:new Map(), resources:[], source, expectedSource:source }; views.set(mode, view); return view; },

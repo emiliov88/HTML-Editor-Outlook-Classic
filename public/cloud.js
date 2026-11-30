@@ -82,7 +82,7 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
     $('projectSaveStatus').textContent=tab?.status || (guest?'Invitado · Sesión temporal':'Elige un proyecto o crea uno nuevo');
     $('projectSaveStatus').classList.toggle('cloud-error',Boolean(tab?.error));
     $('saveProjectButton').hidden=!user;$('saveProjectButton').textContent=tab?.localOnly?'Guardar en mi cuenta':'Guardar ahora';
-    $('projectVersionsButton').hidden=!user || Boolean(tab?.localOnly);$('projectVersionsButton').disabled=!tab?.project;
+
     $('saveProjectCopy').hidden=!user || !tab?.conflict;
     $('guestNotice').hidden=!(guest || (user&&tab?.localOnly));
     $('guestNoticeText').textContent=guest?'Modo invitado: documentos e historial solo durante esta sesión. Descarga el HTML para conservar tu trabajo.':'Este documento es temporal. Usa Guardar en mi cuenta para conservarlo online.';
@@ -96,7 +96,7 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
     const privacy=document.querySelector('.top-meta .privacy-dot + span');if(privacy)privacy.textContent=user?'Proyectos privados en servidor':'Sesión temporal en este navegador';
     document.querySelector('.local-tag').textContent=user?'ONLINE':'INVITADO';
     $('assetsButton').hidden=true;$('folderInput').disabled=true;
-    $('closeAuth').hidden=!guest;$('historyButton').title='Historial temporal de esta pestaña. Las cuentas disponen también de Versiones guardadas.';
+    $('closeAuth').hidden=!guest;$('historyButton').title='Versiones del proyecto y recuperación de esta sesión.';
     syncControls();renderTabs();
   }
   function authLock() {locked=true;document.querySelector('main').inert=true;$('closeAuth').hidden=!guest;if(!$('authDialog').open)$('authDialog').showModal();}
@@ -438,11 +438,15 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
     $('projectVersionComparison').textContent=diff.equal?'El HTML coincide con el documento actual.':`Diferencias desde la línea ${diff.line}. Al restaurar se conserva el documento actual en otra versión.`;
     $('restoreProjectVersion').disabled=false;
   }
-  $('projectVersionsButton').addEventListener('click',()=>void run($('projectVersionsError'),async()=>{
-    if(!await flush()){toast('Guarda o conserva una copia antes de abrir el historial.');return;}
-    if(!activeTab?.project)return;$('projectVersionsDialog').showModal();await showVersions();
-  }));
-  $('closeProjectVersions').addEventListener('click',()=>$('projectVersionsDialog').close());
+  document.addEventListener('history-open-request',event=>{
+    if(!user || activeTab?.localOnly || !activeTab?.project)return;
+    event.preventDefault();$('historyPermanentSection').hidden=false;$('sessionHistoryDetails').open=false;
+    $('historyScopeNotice').textContent='Versiones de '+activeTab.project.name+' · conservadas en tu cuenta.';
+    selectedVersion=null;versionItems=[];$('projectVersionSelect').replaceChildren();$('restoreProjectVersion').disabled=true;$('moreProjectVersions').hidden=true;
+    $('projectSavedHtml').value='';$('projectCurrentHtml').value=editor.value;$('projectVersionComparison').textContent='Cargando versiones…';
+    $('projectVersionsError').textContent='';$('historyDialog').showModal();
+    void run($('projectVersionsError'),async()=>{if(!await flush())throw Error('No se pudo guardar el estado actual. Tu recuperación de sesión sigue disponible debajo.');await showVersions();});
+  });
   $('projectVersionSelect').addEventListener('change',()=>void run($('projectVersionsError'),selectVersion));
   $('moreProjectVersions').addEventListener('click',()=>void run($('projectVersionsError'),()=>showVersions(true)));
   $('projectCheckpointForm').addEventListener('submit',event=>{
@@ -455,7 +459,7 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
     const tab=activeTab;if(!selectedVersion||!tab?.project||!window.confirm('¿Restaurar esta versión? Se guardará una copia del estado actual.'))return;
     const versionId=selectedVersion.id;if(!await flush(undefined,tab))throw Error('No se pudo guardar el documento actual.');
     const saved=await api('/projects/'+tab.project.id+'/versions/'+versionId+'/restore',{method:'POST',body:{revision:tab.project.revision}});
-    await loadProject(saved,{replace:true});$('projectVersionsDialog').close();toast('Versión restaurada. El estado anterior sigue en el historial.');
+    await loadProject(saved,{replace:true});$('historyDialog').close();toast('Versión restaurada. El estado anterior sigue en el historial.');
   },$('restoreProjectVersion')));
   async function showUsers(){
     const {users}=await api('/users');

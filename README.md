@@ -1,4 +1,4 @@
-# HTML Editor · Outlook Classic — 1.7.0
+# HTML Editor · Outlook Classic — 1.8.0
 
 Editor y visor de HTML para correo, con código y vista previa sincronizados.
 La vista Classic es una aproximación: no contiene el motor Word de Outlook.
@@ -7,6 +7,32 @@ La versión 1.6.0 añadió **Mis proyectos**: cuentas de usuario, espacios priva
 autoguardado, historial permanente, restauración, exportación y recuperación
 de borradores. Funciona con **Node.js 22+ y MySQL 5.7+/8.x**; el SQL también se
 ha comprobado con MariaDB 11.4. No requiere Supabase ni servicios de terceros.
+
+## Historial unificado y estilos visuales en 1.8.0
+
+- **Historial** es el único acceso a las versiones. En un proyecto guardado,
+  muestra primero las versiones permanentes de la cuenta y permite **Crear versión
+  con nombre**. **Recuperación de esta sesión** queda como apartado desplegable.
+- Para invitados y documentos temporales, ese mismo botón muestra los puntos
+  de sesión, con un aviso de que se pierden al cerrar o recargar. No se guardan online.
+- En la vista previa, pulsa **Estilos**, selecciona un elemento, cambia sus controles
+  y pulsa **Aplicar estilos**. Incluye párrafo/H1–H6, fuente, tamaño en px/pt, color
+  de texto y fondo, transparencia, negrita, cursiva, subrayado y alineación.
+- **Elemento** permite seleccionar un contenedor (por ejemplo, una celda o tabla).
+  El tipo de bloque cambia el párrafo o título más cercano. No convierte tablas o
+  celdas en títulos ni aplica estilos a una selección parcial de caracteres.
+- Solo se cambian los campos tocados y las etiquetas del bloque elegido. El resto
+  del HTML, los comentarios MSO, VML, atributos y CSS se conserva. Los estilos elegidos
+  se escriben inline con `!important` para prevalecer sobre reglas existentes.
+  No se modifican fondos VML; la vista Classic sigue siendo una aproximación.
+- Cada aplicación se deshace en un paso con Ctrl+Z (Ctrl+Y rehace) y participa en
+  el autoguardado normal. Cambiar de pestaña, vista o editar el código exige volver
+  a seleccionar el elemento, evitando aplicar controles a otro documento.
+
+Actualizar desde 1.7.0 no requiere nuevas variables de entorno ni migraciones de
+MySQL. Despliega el código y recarga con Ctrl+F5. Las imágenes siguen usando URL externas.
+Comprobación opcional de navegador: `node checks/element-styles-ui.mjs` (configuración
+de Playwright como en las otras comprobaciones de `checks/`).
 
 ## Pestañas, invitados e historial en 1.7.0
 
@@ -27,7 +53,7 @@ ha comprobado con MariaDB 11.4. No requiere Supabase ni servicios de terceros.
 - El historial permanente crea versiones automáticas cada **5 minutos**, solo
   si hay cambios desde la última versión. Cambiar de pestaña, abrir el historial
   o pulsar repetidamente Guardar ahora no añade puntos duplicados.
-- **Crear punto de restauración** sigue disponible para conservar hitos con nombre.
+- **Crear versión con nombre** sigue disponible para conservar hitos con nombre.
   Repetir el mismo nombre con el mismo contenido no duplica esa última versión.
 - El intervalo se configura en Hostinger con AUTO_VERSION_MINUTES=5
   (entre 1 y 1440). La variable es opcional; su valor predeterminado es 5 minutos.
@@ -51,9 +77,9 @@ antiguas permanecen en el historial.
 - El documento actual y las versiones del historial se guardan por separado,
   siguiendo los intervalos descritos arriba. Los puntos manuales y las restauraciones
   conservan hitos adicionales.
-- **Versiones guardadas** pertenece al proyecto y persiste entre sesiones.
-  **Historial** es el historial temporal del editor y se vacía al cambiar de proyecto
-  o cuenta. Cada pestaña conserva su propio historial temporal.
+- **Historial** reúne las versiones permanentes del proyecto y la
+  **Recuperación de esta sesión**, temporal y propia de cada pestaña. Los puntos
+  temporales se pierden al cerrar o recargar la aplicación o al cerrar la cuenta.
 - No se borran versiones antiguas automáticamente. La cuota predeterminada es de
   250 MB por usuario, contando los proyectos y todo su historial. Al agotarla se
   detiene el guardado y se informa del error; no se elimina contenido para liberar sitio.

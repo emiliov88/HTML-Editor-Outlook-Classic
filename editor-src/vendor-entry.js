@@ -1,7 +1,7 @@
 export { EditorState, Compartment, StateField, StateEffect, EditorSelection } from '@codemirror/state';
 export { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, highlightSpecialChars, Decoration, ViewPlugin, placeholder } from '@codemirror/view';
 export { autocompletion, completionKeymap, startCompletion, acceptCompletion, CompletionContext } from '@codemirror/autocomplete';
-export { defaultKeymap, history, historyKeymap, indentWithTab, undo, redo } from '@codemirror/commands';
+export { defaultKeymap, history, historyKeymap, indentWithTab, undo, redo, isolateHistory } from '@codemirror/commands';
 export { syntaxHighlighting, HighlightStyle, syntaxTree, ensureSyntaxTree, foldGutter, foldKeymap, foldAll, unfoldAll, unfoldEffect, foldedRanges, codeFolding, foldService, bracketMatching } from '@codemirror/language';
 export { html } from '@codemirror/lang-html';
 export { css, cssCompletionSource } from '@codemirror/lang-css';

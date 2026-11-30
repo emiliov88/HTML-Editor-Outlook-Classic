@@ -15,7 +15,7 @@ test('sirve la app y limita rutas y métodos sin recibir documentos', async t =>
   assert.match(html, /sandbox="allow-scripts"/);
   assert.doesNotMatch(html, /allow-same-origin/);
   assert.match(html, /src="boot\.js\?v=[\d.]+"/);
-  for (const asset of ['boot.js','app.js','cloud.js','save-policy.js','core.js','mail.js','workbench.js','tools.js','preview-bridge.js','editor.js','completion.js','syntax.js','visual.js','editor-vendor.js','formatter.js','formatter-vendor.js','preferences.js','help.js','structure.js','structure-ui.js']) {
+  for (const asset of ['boot.js','app.js','cloud.js','save-policy.js','core.js','mail.js','workbench.js','tools.js','style-panel.js','element-styles.js','preview-bridge.js','editor.js','completion.js','syntax.js','visual.js','editor-vendor.js','formatter.js','formatter-vendor.js','preferences.js','help.js','structure.js','structure-ui.js']) {
     const code = await fetch(origin + '/' + asset + '?v=1.1.2');
     assert.equal(code.status, 200);
     assert.match(code.headers.get('content-type'), /javascript/);

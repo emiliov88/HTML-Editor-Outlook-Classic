@@ -4,6 +4,7 @@ import { localCompletions } from './completion.js?v=1.5.10';
 import { formatHtml, formattingChanges } from './formatter.js?v=1.5.10';
 import { normalizeFormatOptions } from './preferences.js?v=1.5.10';
 import { foldEffect } from './editor-vendor.js?v=1.5.10';
+import { isolateHistory } from './editor-vendor.js?v=1.5.10';
 
 const $ = id => document.getElementById(id);
 const phrases = { Find:'Buscar', Replace:'Reemplazar', next:'Siguiente', previous:'Anterior', all:'Seleccionar todo', 'match case':'Mayúsculas', regexp:'Expresión regular', 'by word':'Palabra completa', replace:'Reemplazar', 'replace all':'Reemplazar todo', close:'Cerrar', 'No matches found':'Sin coincidencias', 'Go to line':'Ir a la línea', go:'Ir', 'Fold line':'Plegar línea', 'Unfold line':'Desplegar línea', 'folded code':'Código plegado', 'unfold':'Desplegar', 'Diagnostics':'Problemas de sintaxis' };
@@ -221,6 +222,7 @@ export function createSourceEditor(parent, { onChange, onSelectionChange, onBefo
     setIndentGuides(active) { indentGuides = Boolean(active); view.dispatch({}); onPreferenceChange?.({indentGuides}); },
     foldTables(ranges) { unfoldAll(view); view.dispatch({effects:ranges.filter(range => range.from >= 0 && range.to <= view.state.doc.length && range.to > range.from).map(range => foldEffect.of(range))}); },
     applyEdit:changes => view.dispatch({changes,userEvent:'input.visual'}),
+    applyStyleEdit:changes => view.dispatch({changes,userEvent:'input.style',annotations:isolateHistory.of('full')}),
     undo:() => undo(view), redo:() => redo(view),
     jumpToLine(line) { const target = view.state.doc.line(Math.max(1,Math.min(line,view.state.doc.lines))); selectRange(target.from,target.to); },
     checkSyntax,

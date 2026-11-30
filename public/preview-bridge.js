@@ -101,7 +101,7 @@
     if (!element) return;
     highlight(element);
     const css = getComputedStyle(element), box = element.getBoundingClientRect();
-    send('selection', { nodeId:element.dataset.labId, details:{ tag:element.tagName.toLowerCase(), text:element.textContent.trim().slice(0,160), width:Math.round(box.width * 10)/10, height:Math.round(box.height * 10)/10, margin:css.margin, padding:css.padding, font:css.font, lineHeight:css.lineHeight, color:css.color, background:css.backgroundColor } });
+    send('selection', { nodeId:element.dataset.labId, details:{ tag:element.tagName.toLowerCase(), text:element.textContent.trim().slice(0,160), width:Math.round(box.width * 10)/10, height:Math.round(box.height * 10)/10, margin:css.margin, padding:css.padding, font:css.font, lineHeight:css.lineHeight, color:css.color, background:css.backgroundColor, fontFamily:css.fontFamily, fontSize:css.fontSize, fontWeight:css.fontWeight, fontStyle:css.fontStyle, textDecoration:css.textDecorationLine, textAlign:css.textAlign } });
   };
   const inspectionTarget = event => {
     const element = event.target.closest('[data-lab-id]');
@@ -119,6 +119,7 @@
   }, true);
   window.addEventListener('message', event => {
     if (event.source !== parent || event.data?.token !== config.token || event.data?.channel !== 'classic-lab') return;
+    if (event.data.type === 'inspect-target' && /^\d+$/.test(event.data.nodeId) && !editing) select(document.querySelector(`[data-lab-id="${event.data.nodeId}"]`));
     if (event.data.type === 'inspect') setInspect(event.data.active);
     if (event.data.type === 'source-selection' && Array.isArray(event.data.nodeIds) && !editing) {
       const element = event.data.nodeIds.slice(0,128).filter(id => /^\d+$/.test(id))

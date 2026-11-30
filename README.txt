@@ -1,3 +1,15 @@
+VERSIÓN 1.8.0 · HISTORIAL UNIFICADO Y ESTILOS VISUALES
+
+Lee README.md para las instrucciones actuales. Historial reúne las versiones
+permanentes del proyecto y la Recuperación de esta sesión, desplegable.
+Crear versión con nombre conserva un hito permanente en la cuenta. Los
+puntos temporales del invitado se pierden al cerrar o recargar la aplicación.
+Estilos permite seleccionar un elemento de la vista previa y cambiar párrafo
+o título H1–H6, fuente, tamaño, colores, fondo y formato sin escribir código.
+Aplicar estilos actualiza el HTML original; Ctrl+Z deshace la aplicación y
+Ctrl+Y la rehace. Las imágenes y bloques MSO/VML se conservan.
+No requiere variables nuevas ni migraciones de MySQL. Despliega y pulsa Ctrl+F5.
+
 VERSIÓN 1.7.0 · PESTAÑAS, INVITADOS Y VERSIONES AGRUPADAS
 
 Lee README.md para las instrucciones actuales. Esta versión permite varios
@@ -290,7 +302,8 @@ DIAGNÓSTICO, INSPECTOR E HISTORIAL
   medidas, márgenes, rellenos, fuente y colores junto al código. Funciona en
   Classic, Navegador y Comparar. Las medidas corresponden al simulador.
   Desactiva Selección activa para volver a la navegación habitual de la vista.
-- Historial guarda versiones tras una pausa de dos segundos al editar.
+- Recuperación de esta sesión agrupa puntos temporales cada cinco minutos
+  por defecto, solo con cambios; AUTO_VERSION_MINUTES configura el intervalo.
   Crear punto añade un punto manual con el nombre que elijas. Selecciona una
   versión para comparar su HTML con el actual y restaurarla. Antes de
   restaurar se conserva el HTML actual. Al abrir otro documento también se
