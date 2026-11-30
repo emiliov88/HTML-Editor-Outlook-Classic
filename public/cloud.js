@@ -1,3 +1,4 @@
+import {createCollaborationUI,statusNames} from './collaboration-ui.js?v=2.0.0';
 import { saveDelay, DEFAULT_VERSION_INTERVAL } from './save-policy.js?v=1.7.0';
 import { compareVersions } from './workbench.js?v=1.5.10';
 
@@ -24,7 +25,7 @@ function draftStorage() {
     list:userId=>operation('readonly',store=>store.getAll()).then(items=>items.filter(item=>item.userId===userId).sort((a,b)=>b.time-a.time))};
 }
 
-export function createCloudWorkspace({editor,state,toast,updateEditor,captureView,activateView,historyIntervalChanged}) {
+export function createCloudWorkspace({editor,state,toast,updateEditor,captureView,activateView,historyIntervalChanged,setReadonly}) {
   const drafts=draftStorage(),tabs=new Map();
   let enabled=false,user=null,csrf='',guest=false,locked=false,activeTab=null,historyInterval=DEFAULT_VERSION_INTERVAL;
   let projects=[],recoverable=[],versionItems=[],selectedVersion,navigation=Promise.resolve();
@@ -86,14 +87,14 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
     $('saveProjectCopy').hidden=!user || !tab?.conflict;
     $('guestNotice').hidden=!(guest || (user&&tab?.localOnly));
     $('guestNoticeText').textContent=guest?'Modo invitado: documentos e historial solo durante esta sesión. Descarga el HTML para conservar tu trabajo.':'Este documento es temporal. Usa Guardar en mi cuenta para conservarlo online.';
-    $('guestSignIn').hidden=Boolean(user);
+    $('guestSignIn').hidden=Boolean(user);collaboration.sync();
   }
   function showUser() {
     $('projectsButton').hidden=!user;$('usersButton').hidden=user?.role!=='admin';$('accountButton').hidden=!(user||guest);
     $('accountButton').textContent=user?'Mi cuenta · '+user.name:'Iniciar sesión';
     $('accountIdentity').textContent=user?`${user.name} · ${user.email}`:'';
     $('passwordRequired').hidden=!user?.mustChange;$('closeAccount').hidden=Boolean(user?.mustChange);
-    const privacy=document.querySelector('.top-meta .privacy-dot + span');if(privacy)privacy.textContent=user?'Proyectos privados en servidor':'Sesión temporal en este navegador';
+    const privacy=document.querySelector('.top-meta .privacy-dot + span');if(privacy)privacy.textContent=user?'Espacios privados y de equipo':'Sesión temporal en este navegador';
     document.querySelector('.local-tag').textContent=user?'ONLINE':'INVITADO';
     $('assetsButton').hidden=true;$('folderInput').disabled=true;
     $('closeAuth').hidden=!guest;$('historyButton').title='Versiones del proyecto y recuperación de esta sesión.';
@@ -103,6 +104,7 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
   function unlock() {locked=false;document.querySelector('main').inert=false;if($('authDialog').open)$('authDialog').close();}
   async function api(path,options={}) {
     const requestCsrf=csrf;
+    if(options.body&&options.method&&options.method!=='GET'){const match=path.match(/^\/projects\/([a-f\d-]{36})/i),tab=match&&[...tabs.values()].find(t=>t.project?.id===match[1]);if(tab?.leaseToken)options={...options,body:{...options.body,lockToken:tab.leaseToken}};}
     const headers={...(options.body!==undefined?{'Content-Type':'application/json'}:{}),...(csrf?{'X-CSRF-Token':csrf}:{})};
     let response;
     try{response=await fetch('/api/cloud'+path,{method:options.method || 'GET',headers,credentials:'same-origin',cache:'no-store',...(options.body!==undefined?{body:JSON.stringify(options.body)}:{}),signal:AbortSignal.timeout(45000)});}
@@ -128,13 +130,13 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
   function captureDocument(tab) {if(tab===activeTab)tab.document=readDocument(tab);}
   function scheduleSave(tab) {
     clearTimeout(tab.saveTimer);
-    if(tab.localOnly||tab.conflict)return;
+    if(tab.localOnly||tab.conflict||!collaboration.writable(tab))return;
     const delay=saveDelay({now:Date.now(),lastSave:tab.lastSave,pendingSince:tab.pendingSince,lastChange:tab.lastChange});
     tab.saveTimer=setTimeout(()=>void flush(undefined,tab),delay);
   }
   function scheduleVersion(tab,delay=historyInterval) {
     clearTimeout(tab.versionTimer);
-    if(tab.localOnly||!tab.versionDirty||tab.conflict)return;
+    if(tab.localOnly||!tab.versionDirty||tab.conflict||!collaboration.writable(tab))return;
     tab.versionTimer=setTimeout(()=>void flush(undefined,tab,true),Math.max(500,delay));
   }
   function change() {
@@ -159,6 +161,7 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
     if(tab.conflict)return false;
     captureDocument(tab);
     if(!tab.dirty&&!label&&!checkVersion)return true;
+    if(!collaboration.writable(tab)){updateStatus(tab,'Solo lectura: solicita edición o guarda tus cambios como copia.',true);return false;}
     if(!tab.project&&!tab.document.html)return true;
     const generation=tab.generation,doc={...tab.document};
     tab.saving=(async()=>{
@@ -178,9 +181,9 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
         if(tab.versionDirty)scheduleVersion(tab,result.nextVersionInMs ?? historyInterval);
         rememberOpenTabs();return true;
       }catch(error){
-        if(error.status===409)tab.conflict=true;
+        if(error.status===409||error.status===423){tab.conflict=true;if(error.status===423){tab.leaseToken=null;collaboration.sync();}}
         updateStatus(tab,error.message,true);await writeDraft(tab);
-        if(![400,401,403,409,413].includes(error.status))tab.saveTimer=setTimeout(()=>void flush(undefined,tab),8000);
+        if(![400,401,403,409,413,423].includes(error.status))tab.saveTimer=setTimeout(()=>void flush(undefined,tab),8000);
         return false;
       }
     })();
@@ -189,14 +192,16 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
   async function rememberActive() {
     const tab=activeTab;if(!tab)return;
     tab.view=await captureView();captureDocument(tab);
-    if(tab.dirty){void writeDraft(tab);if(!tab.localOnly)void flush(undefined,tab);}
+    if(tab.dirty){void writeDraft(tab);if(!tab.localOnly){if(tab.project?.teamId)await flush(undefined,tab);else void flush(undefined,tab);}}
+    if(tab.project?.teamId){if(tab.dirty)tab.conflict=true;await collaboration.release(tab);}
   }
   async function activateTab(tab,{capture=true}={}) {
     if(!owns(tab))return;
     if(tab===activeTab)return;
     if(capture)await rememberActive();
-    activeTab=tab;activateView({...tab.document,dirty:tab.dirty},tab.view);syncControls();renderTabs();rememberOpenTabs();
+    collaboration.changedTab();activeTab=tab;collaboration.sync();activateView({...tab.document,dirty:tab.dirty},tab.view);await collaboration.activate(tab);syncControls();renderTabs();rememberOpenTabs();
     if(tab.dirty&&!tab.localOnly&&!tab.conflict)scheduleSave(tab);
+    if(tab.versionDirty&&collaboration.writable(tab))scheduleVersion(tab);
     const node=document.getElementById('project-tab-'+tab.key),list=$('projectTabList');
     if(node){const box=node.getBoundingClientRect(),area=list.getBoundingClientRect();if(box.left<area.left)list.scrollLeft-=area.left-box.left;else if(box.right>area.right)list.scrollLeft+=box.right-area.right;}
   }
@@ -237,7 +242,7 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
       if(!tab.localOnly){
         do{if(!await flush(undefined,tab))throw Error('No se pudo guardar «'+tabLabel(tab)+'». La pestaña permanece abierta.');}while(tab.dirty||tab.saving);
       }
-      clearTimeout(tab.saveTimer);clearTimeout(tab.draftTimer);clearTimeout(tab.versionTimer);
+      await collaboration.release(tab);clearTimeout(tab.saveTimer);clearTimeout(tab.draftTimer);clearTimeout(tab.versionTimer);
       const keys=[...tabs.keys()],index=keys.indexOf(tab.key),next=tabs.get(keys[index+1] || keys[index-1]);tabs.delete(tab.key);
       if(tab===activeTab){activeTab=null;if(next)await activateTab(next,{capture:false});else activateView({html:'',fileName:'documento.html',name:'Sin título',basePath:'',encoding:'UTF-8',dirty:false},null);}
       renderTabs();syncControls();rememberOpenTabs();
@@ -248,7 +253,7 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
     tabs.clear();activeTab=null;activateView({html:'',fileName:'documento.html',name:'Sin título',basePath:'',encoding:'UTF-8',dirty:false},null);renderTabs();syncControls();
   }
   async function flushAll() {
-    if(activeTab)captureDocument(activeTab);
+    if(activeTab){await captureView();captureDocument(activeTab);}
     let ok=true;for(const tab of tabs.values())if(!tab.localOnly&&!await flush(undefined,tab))ok=false;
     return ok;
   }
@@ -259,10 +264,12 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
   function projectCard(item) {
     const card=element('article',undefined,'cloud-project-card'),body=element('div'),actions=element('div',undefined,'cloud-card-actions');
     body.append(element('h3',item.name),element('p',`${item.archived?'Archivado · ':''}${item.fileName} · ${date(item.updatedAt)}`));
-    const action=(label,callback)=>{const button=element('button',label,'cloud-button');button.addEventListener('click',()=>void run($('projectsError'),callback,button));actions.append(button);};
+    const action=(label,callback)=>{if(['Renombrar','Archivar','Desarchivar'].includes(label)&&!['admin','editor'].includes(item.role||'admin'))return;const button=element('button',label,'cloud-button');button.addEventListener('click',()=>void run($('projectsError'),callback,button));actions.append(button);};
     const openTab=()=>[...tabs.values()].find(tab=>!tab.localOnly&&tab.project?.id===item.id);
     action('Abrir',async()=>{await openProject(item.id);$('projectsDialog').close();});
     action('Renombrar',async()=>{
+      if(!['admin','editor'].includes(item.role||'admin'))throw Error('Tu rol no permite renombrar.');
+      if(item.teamId){await openProject(item.id);if(!collaboration.writable(activeTab))throw Error('Solicita edición antes de renombrar.');}
       const name=window.prompt('Nombre del proyecto',item.name);if(name===null)return;if(!name.trim())throw Error('El nombre no puede estar vacío.');
       const tab=openTab();if(tab&&!await flush(undefined,tab))throw Error('No se pudo guardar el proyecto.');
       const doc=await api('/projects/'+item.id),result=await api('/projects/'+item.id,{method:'PUT',body:{...doc,name:name.trim()}});
@@ -271,6 +278,8 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
     });
     action('Duplicar',async()=>{const tab=openTab();if(tab&&!await flush(undefined,tab))throw Error('No se pudo guardar el proyecto.');await api('/projects/'+item.id+'/duplicate',{method:'POST',body:{}});await refreshProjects();});
     action(item.archived?'Desarchivar':'Archivar',async()=>{
+      if(!['admin','editor'].includes(item.role||'admin'))throw Error('Tu rol no permite archivar.');
+      if(item.teamId){await openProject(item.id);if(!collaboration.writable(activeTab))throw Error('Solicita edición antes de archivar.');}
       const tab=openTab();if(tab&&!await flush(undefined,tab))throw Error('No se pudo guardar el proyecto.');
       const latest=await api('/projects/'+item.id),result=await api('/projects/'+item.id,{method:'PATCH',body:{revision:latest.revision,archived:!item.archived}});
       if(tab&&tab.project.revision===latest.revision)tab.project=result;await refreshProjects();
@@ -279,15 +288,17 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
       const tab=openTab();if(tab&&!await flush(undefined,tab))throw Error('No se pudo guardar el proyecto.');
       const link=element('a');link.href='/api/cloud/projects/'+item.id+'/export';link.download='proyecto-'+item.id+'.json';document.body.append(link);link.click();link.remove();
     });
+    body.append(element('p',`${item.teamName||'Privado'} · ${statusNames[item.status]||'Borrador'}${item.folder?' · '+item.folder:''}${item.tags?' · #'+item.tags:''}${item.dueDate?' · Entrega '+item.dueDate:''}`));
+    if(item.archived&&(item.role||'admin')==='admin')action('Eliminar definitivamente',()=>collaboration.openDelete(item));
     card.append(body,actions);return card;
   }
   function filterProjects() {
     const query=$('projectSearch').value.trim().toLocaleLowerCase('es'),archived=$('showArchived').checked;
-    const visible=projects.filter(item=>(archived||!item.archived)&&item.name.toLocaleLowerCase('es').includes(query));
+    const visible=projects.filter(item=>(archived||!item.archived)&&collaboration.filter(item)&&[item.name,item.folder,item.tags,item.teamName].join(' ').toLocaleLowerCase('es').includes(query));
     $('projectsList').replaceChildren(...visible.map(projectCard));if(!visible.length)$('projectsList').append(element('p','No hay proyectos que mostrar. Crea uno o importa un HTML en el editor.'));
   }
   async function refreshProjects() {
-    projects=(await api('/projects')).projects;filterProjects();const storage=await api('/storage');$('cloudStorage').textContent=`${(storage.used/1048576).toFixed(1)} de ${Math.round(storage.limit/1048576)} MB`;
+    await collaboration.refreshTeams();projects=(await api('/projects')).projects;filterProjects();const storage=await api('/storage');$('cloudStorage').textContent=`${(storage.used/1048576).toFixed(1)} de ${Math.round(storage.limit/1048576)} MB`;
   }
   async function openProjects() {
     if(!user){authLock();return;}if(locked)return;
@@ -310,6 +321,7 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
     $('loginForm').hidden=false;$('setupForm').hidden=true;
     if(previous&&previous.id!==user.id){for(const tab of tabs.values())await writeDraft(tab);clearEditor();}
     guest=false;unlock();showUser();
+    void collaboration.notifications().catch(()=>{});
     if(user.mustChange){$('accountDialog').showModal();return;}
     await restoreOpenTabs();if(activeTab?.dirty&&!activeTab.localOnly)void flush();await openProjects();
   }
@@ -370,6 +382,7 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
   })());
   $('saveProjectCopy').addEventListener('click',()=>void run($('projectsError'),async()=>{
     const tab=activeTab;if(!tab||!user)return;captureDocument(tab);const generation=tab.generation;updateStatus(tab,'Guardando copia…');
+    await collaboration.release(tab);
     try{
       const saved=await api('/projects',{method:'POST',body:{...tab.document,name:(tabLabel(tab)+' · copia').slice(0,160)}});
       await removeDraft(tab);tab.project=saved;tab.name=saved.name;tab.document.name=saved.name;tab.conflict=false;tab.draftKey=crypto.randomUUID();
@@ -401,14 +414,14 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
     event.preventDefault();void run($('accountError'),async()=>{
       if($('newPassword').value!==$('repeatPassword').value)throw Error('Las contraseñas nuevas no coinciden.');
       if(!user.mustChange&&!await flushAll())throw Error('Guarda o conserva una copia de los proyectos pendientes antes de cambiar la contraseña.');
-      const result=await api('/password',{method:'POST',body:{currentPassword:$('currentPassword').value,password:$('newPassword').value}});
+      await collaboration.endAll();const result=await api('/password',{method:'POST',body:{currentPassword:$('currentPassword').value,password:$('newPassword').value}});
       csrf=result.csrf;user=result.user;showUser();$('passwordForm').reset();$('accountDialog').close();toast('Contraseña actualizada.');await openProjects();
     },event.submitter);
   });
   $('logoutButton').addEventListener('click',()=>void run($('accountError'),async()=>{
     if(!user.mustChange&&!await flushAll())throw Error('No se pudieron guardar todos los proyectos. Revisa las pestañas con cambios pendientes.');
     if([...tabs.values()].some(tab=>tab.localOnly&&tab.dirty)&&!window.confirm('Hay documentos temporales sin descargar. ¿Cerrar sesión y descartar esos documentos?'))return;
-    await api('/logout',{method:'POST',body:{}});
+    await collaboration.endAll();await api('/logout',{method:'POST',body:{}});
     try{sessionStorage.removeItem('classic-lab-open:'+user.id);}catch{}
     $('accountDialog').close();clearEditor();user=null;guest=false;csrf='';showUser();authLock();
   }));
@@ -423,12 +436,13 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
   });
   async function showVersions(append=false) {
     const tab=activeTab;if(!tab?.project)return;
+    $('projectVersionDiff').textContent='';$('protectProjectVersion').hidden=true;
     selectedVersion=null;$('projectVersionSelect').disabled=true;$('restoreProjectVersion').disabled=true;
     $('projectSavedHtml').value='';$('projectCurrentHtml').value=editor.value;$('projectVersionComparison').textContent='Cargando versiones…';
     const list=(await api('/projects/'+tab.project.id+'/versions?offset='+(append?versionItems.length:0))).versions;
     if(tab!==activeTab)return;
     versionItems=append?[...versionItems,...list]:list;
-    $('projectVersionSelect').replaceChildren(...versionItems.map(item=>{const option=element('option',`${date(item.createdAt)} · ${item.label}`);option.value=item.id;return option;}));
+    $('projectVersionSelect').replaceChildren(...versionItems.map(item=>{const option=element('option',`${date(item.createdAt)} · ${item.label} · ${item.author||'Autor anterior a equipos'}${item.approved?' · Aprobada':item.protected?' · Protegida':''}`);option.value=item.id;return option;}));
     $('moreProjectVersions').hidden=list.length<50;$('projectVersionSelect').disabled=false;await selectVersion();
   }
   async function selectVersion() {
@@ -436,10 +450,11 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
     const saved=await api('/projects/'+tab.project.id+'/versions/'+id);if(tab!==activeTab||$('projectVersionSelect').value!==id)return;
     selectedVersion=saved;$('projectSavedHtml').value=saved.html;$('projectCurrentHtml').value=editor.value;const diff=compareVersions(editor.value,saved.html);
     $('projectVersionComparison').textContent=diff.equal?'El HTML coincide con el documento actual.':`Diferencias desde la línea ${diff.line}. Al restaurar se conserva el documento actual en otra versión.`;
-    $('restoreProjectVersion').disabled=false;
+    $('restoreProjectVersion').disabled=!collaboration.writable(activeTab);collaboration.versionSelected(saved);
   }
   document.addEventListener('history-open-request',event=>{
     if(!user || activeTab?.localOnly || !activeTab?.project)return;
+    $('projectCheckpointForm').querySelectorAll('input,button').forEach(el=>el.disabled=!collaboration.writable(activeTab));
     event.preventDefault();$('historyPermanentSection').hidden=false;$('sessionHistoryDetails').open=false;
     $('historyScopeNotice').textContent='Versiones de '+activeTab.project.name+' · conservadas en tu cuenta.';
     selectedVersion=null;versionItems=[];$('projectVersionSelect').replaceChildren();$('restoreProjectVersion').disabled=true;$('moreProjectVersions').hidden=true;
@@ -447,6 +462,8 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
     $('projectVersionsError').textContent='';$('historyDialog').showModal();
     void run($('projectVersionsError'),async()=>{if(!await flush())throw Error('No se pudo guardar el estado actual. Tu recuperación de sesión sigue disponible debajo.');await showVersions();});
   });
+  $('protectProjectVersion').addEventListener('click',()=>void run($('projectVersionsError'),()=>collaboration.protectSelected()));
+  document.addEventListener('project-library-filter',filterProjects);
   $('projectVersionSelect').addEventListener('change',()=>void run($('projectVersionsError'),selectVersion));
   $('moreProjectVersions').addEventListener('click',()=>void run($('projectVersionsError'),()=>showVersions(true)));
   $('projectCheckpointForm').addEventListener('submit',event=>{
@@ -466,6 +483,7 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
     $('usersList').replaceChildren(...users.map(item=>{
       const row=element('article',undefined,'cloud-project-card'),info=element('div'),actions=element('div',undefined,'cloud-card-actions');
       info.append(element('h3',item.name),element('p',`${item.email} · ${item.role==='admin'?'Administrador':item.active?'Activo':'Desactivado'}`));
+      info.append(element('p',`Espacio privado: ${(item.storageUsed/1048576).toFixed(2)} de ${item.storageLimit/1048576} MB`));
       if(item.role!=='admin'){
         const active=element('button',item.active?'Desactivar':'Activar','cloud-button');
         active.addEventListener('click',()=>void run($('usersError'),async()=>{await api('/users/'+item.id,{method:'PATCH',body:{active:!item.active}});await showUsers();},active));
@@ -489,6 +507,10 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
       const result=await api('/users',{method:'POST',body:{name:$('newUserName').value,email:$('newUserEmail').value}});
       showCredentials(result.user.email,result.temporaryPassword);$('newUserForm').reset();await showUsers();
     },event.submitter);
+  });
+  const collaboration=createCollaborationUI({api,getUser:()=>user,getCsrf:()=>csrf,getActive:()=>activeTab,getTabs:()=>[...tabs.values()],flush:async(...args)=>{if(activeTab)await captureView();return flush(...args);},flushAll,refreshProjects,openProject,setReadonly,toast,
+    refreshView:tab=>{if(tab===activeTab)activateView({...tab.document,dirty:tab.dirty},tab.view);renderTabs();syncControls();},
+    discardProject:id=>{for(const tab of [...tabs.values()])if(tab.project?.id===id){clearTimeout(tab.saveTimer);clearTimeout(tab.versionTimer);clearTimeout(tab.draftTimer);void removeDraft(tab);tabs.delete(tab.key);if(activeTab===tab){activeTab=null;activateView({html:'',fileName:'documento.html',name:'Sin título',basePath:'',encoding:'UTF-8',dirty:false},null);}}renderTabs();syncControls();rememberOpenTabs();}
   });
   async function init() {
     try{

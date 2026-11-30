@@ -1,3 +1,20 @@
+VERSIÓN 2.0.0 · EQUIPOS Y COLABORACIÓN
+
+Lee README.md para instalación y uso. Añade equipos, roles, permisos por
+proyecto, edición exclusiva con caducidad, responsables, revisión/aprobación,
+comentarios por elemento y versión, menciones y notificaciones internas.
+Incluye carpetas, etiquetas, filtros, historial con autoría y comparación,
+HTML aprobado protegido, cuotas de equipo, limpieza y eliminación confirmada.
+Copias JSON descargables y recuperación como proyectos privados nuevos:
+node scripts/restore-backup.mjs copia.json correo@cuenta.existente
+No añade plantillas ni bloques compartidos. Las imágenes siguen siendo URL externas.
+
+ACTUALIZACIÓN MYSQL OBLIGATORIA: npm run db:migrate, o DB_AUTO_MIGRATE=true
+durante el primer arranque y luego volver a false. Alternativa phpMyAdmin:
+online/schema.sql y después online/collaboration-schema.sql.
+La migración añade tablas; conserva los proyectos privados existentes.
+No se necesitan variables nuevas. Después de desplegar, pulsa Ctrl+F5.
+
 VERSIÓN 1.8.0 · HISTORIAL UNIFICADO Y ESTILOS VISUALES
 
 Lee README.md para las instrucciones actuales. Historial reúne las versiones

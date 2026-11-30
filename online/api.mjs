@@ -1,3 +1,4 @@
+import {collaborationRoute} from './collaboration-api.mjs';
 import { timingSafeEqual } from 'node:crypto';
 import { onlineConfig } from './config.mjs';
 import { createMySqlStore } from './store.mjs';
@@ -102,6 +103,7 @@ export function createCloudApi(options = {}) {
           }
         }
       }
+      if(await collaborationRoute({path,req,url,store,user,sessionHash:tokenHash,body,json,res,headers}))return true;
       if (path==='/projects') {
         if(req.method==='GET'){json(200,{projects:await store.listProjects(user.id)});return true;}
         if(req.method==='POST'){json(201,await store.createProject(user.id,validateDocument(await body(req))));return true;}
@@ -110,14 +112,15 @@ export function createCloudApi(options = {}) {
       if (!match || !uuid.test(match[1])) throw fail(404,'Ruta no encontrada.');
       const [,id,action,versionId,restore]=match;
       if (!action) {
+        if(req.method==='DELETE'){json(200,await store.collaboration.deleteProject(user.id,id,await body(req,4096)));return true;}
         if(req.method==='GET'){json(200,await store.getProject(user.id,id));return true;}
         if(req.method==='PUT'){
           const input=await body(req);const label=input.label===undefined?undefined:cleanName(input.label,'Punto de restauración');
-          json(200,await store.saveProject(user.id,id,validateDocument(input),input.revision,label));return true;
+          json(200,await store.saveProject(user.id,id,validateDocument(input),input.revision,label,{lockToken:input.lockToken,sessionHash:tokenHash}));return true;
         }
         if(req.method==='PATCH'){
           const input=await body(req,1024);if(typeof input.archived!=='boolean')throw fail(400,'Estado del proyecto no válido.');
-          json(200,await store.archiveProject(user.id,id,input.revision,input.archived));return true;
+          json(200,await store.archiveProject(user.id,id,input.revision,input.archived,{lockToken:input.lockToken,sessionHash:tokenHash}));return true;
         }
       }
       if(action==='duplicate' && !versionId && req.method==='POST'){json(201,await store.duplicateProject(user.id,id));return true;}
@@ -130,7 +133,7 @@ export function createCloudApi(options = {}) {
         if(versionId && uuid.test(versionId)){
           if(!restore && req.method==='GET'){json(200,await store.getVersion(user.id,id,versionId));return true;}
           if(restore && req.method==='POST'){
-            const input=await body(req,1024);json(200,await store.restoreVersion(user.id,id,versionId,input.revision));return true;
+            const input=await body(req,1024);json(200,await store.restoreVersion(user.id,id,versionId,input.revision,{lockToken:input.lockToken,sessionHash:tokenHash}));return true;
           }
         }
       }
@@ -154,14 +157,15 @@ export function createCloudApi(options = {}) {
           for(const item of list){const saved=await store.getVersion(user.id,id,item.id);await write((first?'':',')+JSON.stringify(saved));first=false;}
           cursor=list.at(-1).cursor;if(list.length<50)break;
         }
-        res.end(']}');return true;
+        const context=await store.collaboration.backupDetails(user.id,id);res.end('],\"collaboration\":'+JSON.stringify(context)+'}');return true;
       }
       throw fail(405,'Método no permitido.');
     } catch(error) {
       if(res.headersSent){res.destroy();return true;}
       const status=error.status || 503;
+      if(error.code==='ER_NO_SUCH_TABLE')error.message='Falta actualizar MySQL. Ejecuta npm run db:migrate o activa DB_AUTO_MIGRATE=true durante un despliegue.';
       if(!error.status) console.error('Servicio de proyectos:',error.code || error.name);
-      json(status,{error:error.status?error.message:'No se pudo acceder al almacenamiento. Tu trabajo sigue en el editor; vuelve a intentar el guardado.'});
+      json(status,{error:error.status||error.code==='ER_NO_SUCH_TABLE'?error.message:'No se pudo acceder al almacenamiento. Tu trabajo sigue en el editor; vuelve a intentar el guardado.'});
     }
     return true;
   }

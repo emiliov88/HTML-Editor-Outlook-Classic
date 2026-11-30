@@ -10,7 +10,7 @@ const $ = id => document.getElementById(id);
 const phrases = { Find:'Buscar', Replace:'Reemplazar', next:'Siguiente', previous:'Anterior', all:'Seleccionar todo', 'match case':'Mayúsculas', regexp:'Expresión regular', 'by word':'Palabra completa', replace:'Reemplazar', 'replace all':'Reemplazar todo', close:'Cerrar', 'No matches found':'Sin coincidencias', 'Go to line':'Ir a la línea', go:'Ir', 'Fold line':'Plegar línea', 'Unfold line':'Desplegar línea', 'folded code':'Código plegado', 'unfold':'Desplegar', 'Diagnostics':'Problemas de sintaxis' };
 
 export function createSourceEditor(parent, { onChange, onSelectionChange, onBeforeReplace, onBeforeFormat, onNotice, onPreferenceChange, initialWrap = false, initialSplit = 50, initialFormat = {}, initialGuides = true, onLimit, maxLength = 2 * 1024 * 1024 }) {
-  const wrap = new Compartment(), tabWidth = new Compartment(); let formatOptions = normalizeFormatOptions(initialFormat);
+  const access = new Compartment(), wrap = new Compartment(), tabWidth = new Compartment();let readOnly=false; let formatOptions = normalizeFormatOptions(initialFormat);
   let wrapping = initialWrap, indentGuides = initialGuides, lintTimer, currentText = '', diagnostics = [], selectingProgrammatically = false, sessionEpoch = 0;
   const highlighting = HighlightStyle.define([
     { tag:tags.tagName, color:'#88d4b8' }, { tag:tags.angleBracket, color:'#9bb9b2' },
@@ -137,6 +137,7 @@ export function createSourceEditor(parent, { onChange, onSelectionChange, onBefo
     onSelectionChange?.({from:range.from,to:range.to,reveal});
   };
   const formatDocument = () => {
+    if(readOnly){onNotice?.('Proyecto en solo lectura. Solicita edición antes de formatear.');return;}
     try {
       const before = view.state.doc.toString();
       if (!before.trim()) { onNotice?.('Abre o escribe un documento para formatearlo.'); return; }
@@ -150,14 +151,14 @@ export function createSourceEditor(parent, { onChange, onSelectionChange, onBefo
     } catch (error) { onNotice?.(error.message); }
   };
   const extensions = () => [
-    lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), drawSelection(), history(), indentation,
+    access.of([EditorState.readOnly.of(readOnly),EditorView.editable.of(!readOnly)]),lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), drawSelection(), history(), indentation,
     html({selfClosingTags:true,autoCloseTags:true,extraTags:{'v:rect':{attrs:{'xmlns:v':['urn:schemas-microsoft-com:vml'],fill:['true','false'],stroke:['true','false'],style:null}},'v:fill':{attrs:{type:['tile','frame'],src:null,color:null}},'v:textbox':{attrs:{inset:null,style:null}}}}), syntaxHighlighting(highlighting), bracketMatching(), pairedTags, highlightActiveLine(),
     autocompletion({activateOnTyping:true,activateOnTypingDelay:120,defaultKeymap:false,override:[localCompletions]}), placeholder('Escribe o pega tu HTML aquí. Ctrl+Espacio para sugerencias.'),
     foldGutter(), codeFolding({placeholderText:' … '}), comments, lintGutter(), search({top:true}),
     wrap.of(wrapping ? EditorView.lineWrapping : []), EditorState.phrases.of(phrases),
     EditorView.contentAttributes.of({ 'aria-label':'Código HTML', spellcheck:'false', autocapitalize:'off', autocomplete:'off' }),
     tabWidth.of(EditorState.tabSize.of(formatOptions.formatIndent === 'tabs' ? 4 : Number(formatOptions.formatIndent))), theme,
-    EditorState.transactionFilter.of(transaction => { if (transaction.newDoc.length > maxLength) { onLimit?.(); return []; } return transaction; }),
+    EditorState.transactionFilter.of(transaction => { if(readOnly&&transaction.docChanged)return []; if (transaction.newDoc.length > maxLength) { onLimit?.(); return []; } return transaction; }),
     EditorView.updateListener.of(update => {
       if (update.docChanged) { currentText = update.state.doc.toString(); scheduleSyntax(); onChange?.(); }
       if (update.selectionSet || update.docChanged) status();
@@ -206,6 +207,8 @@ export function createSourceEditor(parent, { onChange, onSelectionChange, onBefo
   $('syntaxButton').addEventListener('click',() => { checkSyntax(); $('syntaxDetails').open = !$('syntaxDetails').open; });
   setupSplitter(initialSplit,onPreferenceChange); status(); scheduleSyntax();
   return {
+    get readOnly(){return readOnly;},
+    setReadOnly(value){readOnly=Boolean(value);view.dispatch({effects:access.reconfigure([EditorState.readOnly.of(readOnly),EditorView.editable.of(!readOnly)])});},
     get value() { return currentText; },
     set value(text) { sessionEpoch++; clearTimeout(lintTimer); view.setState(EditorState.create({doc:String(text),extensions:extensions()})); currentText = view.state.doc.toString(); showDiagnostics([]); status(); scheduleSyntax(); },
     captureSession() { return {state:view.state,text:currentText,scrollTop:view.scrollDOM.scrollTop,scrollLeft:view.scrollDOM.scrollLeft}; },

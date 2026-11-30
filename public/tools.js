@@ -173,6 +173,7 @@ export function createTools({ editor, state, render, updateEditor, jumpToLine, s
     }
     if (message.type === 'selection' && message.details && view.nodes.has(message.nodeId)) {
       const details = message.details, entry = view.nodes.get(message.nodeId);
+      document.dispatchEvent(new CustomEvent('project-element-selected',{detail:{start:entry.start,tag:entry.tag,text:String(details.text||'').slice(0,450),source:view.source}}));
       $('inspectorTitle').textContent = `${modeText(mode)} · <${details.tag}> · línea ${entry.line}`;
       const values = [['Medidas', `${details.width} × ${details.height} px`], ['Margen', details.margin], ['Relleno', details.padding], ['Fuente', details.font], ['Altura de línea', details.lineHeight], ['Color', details.color], ['Fondo', details.background]];
       const grid = $('inspectorValues'); grid.replaceChildren();
@@ -259,6 +260,7 @@ export function createTools({ editor, state, render, updateEditor, jumpToLine, s
     const entry = checkpoint(label, true); if (entry) { refreshHistory(entry.id); $('versionName').value = ''; toast('Punto de restauración creado'); }
   });
   $('restoreVersion').addEventListener('click', () => {
+    if(editor.readOnly){toast('Este proyecto está en solo lectura. Solicita edición antes de restaurar.');return;}
     const entry = history.entries.find(item => item.id === selectedVersion); if (!entry) return;
     cancelVisual(); resetSourceSelection(); checkpoint('Antes de restaurar');
     editor.value = entry.html; Object.assign(state, { name:entry.name, encoding:entry.encoding, basePath:entry.basePath, dirty:true });

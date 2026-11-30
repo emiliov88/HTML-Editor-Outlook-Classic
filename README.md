@@ -1,4 +1,4 @@
-# HTML Editor · Outlook Classic — 1.8.0
+# HTML Editor · Outlook Classic — 2.0.0
 
 Editor y visor de HTML para correo, con código y vista previa sincronizados.
 La vista Classic es una aproximación: no contiene el motor Word de Outlook.
@@ -7,6 +7,112 @@ La versión 1.6.0 añadió **Mis proyectos**: cuentas de usuario, espacios priva
 autoguardado, historial permanente, restauración, exportación y recuperación
 de borradores. Funciona con **Node.js 22+ y MySQL 5.7+/8.x**; el SQL también se
 ha comprobado con MariaDB 11.4. No requiere Supabase ni servicios de terceros.
+
+## Colaboración en 2.0.0
+
+Los proyectos existentes siguen siendo privados. No se añaden plantillas ni bloques compartidos.
+
+1. Crea las cuentas desde **Usuarios** (administración general de la aplicación).
+2. En **Equipos**, crea un espacio y añade los correos de cuentas existentes.
+   No se envían correos; la incorporación genera una notificación dentro de la app.
+3. Abre un proyecto y usa **Colaboración → Espacio y permisos** para moverlo al equipo.
+   Se comparten el HTML, todo el historial, las aprobaciones, los comentarios y la actividad.
+   Un editor o administrador del equipo puede incorporar sus proyectos privados.
+4. En **Proyecto**, asigna editor, revisor, fecha de entrega, carpeta y etiquetas.
+   Mis proyectos permite buscar y filtrar por espacio, carpeta, estado y asignación.
+
+| Rol del equipo | Acceso |
+| --- | --- |
+| Administrador | Miembros, cuota, permisos por proyecto, edición, revisión, limpieza y eliminación |
+| Editor | Editar con bloqueo, organizar, comentar y enviar a revisión |
+| Revisor | Leer, comentar, resolver comentarios, aprobar o solicitar cambios de una revisión |
+| Lector | Consultar, ver historial y actividad, descargar o duplicar en su espacio privado |
+
+La administración general de cuentas **no concede acceso a proyectos privados o equipos ajenos**.
+Los administradores de un equipo mantienen acceso a sus proyectos. Pueden ajustar por persona
+el rol de un proyecto entre editor, revisor y lector, o restablecer el rol heredado.
+El equipo debe conservar al menos un administrador activo. Una cuenta puede pertenecer a varios equipos.
+
+### Edición exclusiva y entrega
+
+- Al abrir un proyecto de equipo, un editor solicita un bloqueo en el servidor. Si ya está
+  ocupado, abre en solo lectura mostrando quién edita. **Actualizar proyecto** permite
+  consultar la última versión guardada sin tomar la edición. Los lectores y revisores abren en solo lectura.
+- **Terminar edición** guarda primero y libera el bloqueo; **Solicitar edición** permite tomarlo.
+  Cambiar de pestaña, cerrar el documento o cerrar sesión libera la edición propia después de guardar.
+- El bloqueo dura 90 segundos y se renueva cada 25 segundos mientras se mantiene la sesión activa.
+  Un cierre abrupto o una desconexión no dejan un bloqueo permanente. El administrador del equipo
+  puede liberarlo desde Espacio y permisos.
+- El servidor comprueba rol, sesión, token de edición y revisión en cada guardado. La interfaz
+  bloquea también código, formato, estilos y restauración cuando no se puede editar.
+- Si se pierde la edición con cambios pendientes, **Guardar como copia** conserva el HTML en
+  un proyecto privado nuevo. Nunca se fusionan automáticamente dos documentos.
+- Los proyectos privados conservan su control de revisiones para detectar ediciones desde otro
+  navegador de la misma cuenta. Esta versión no incorpora escritura conjunta en tiempo real.
+
+### Comentarios, revisión y versiones aprobadas
+
+- Selecciona un elemento en la vista previa y abre **Colaboración → Comentarios**. El comentario
+  se vincula a una versión guardada, con texto del elemento y posición original. Si el borrador
+  no coincide con esa versión, un editor puede **Guardar versión para comentar**; no se adivinan
+  posiciones entre versiones distintas. **Ver contexto** muestra el HTML de la versión comentada.
+- Se pueden mencionar varias personas, resolver y reabrir comentarios. Las menciones, asignaciones
+  y solicitudes de revisión generan notificaciones internas, consultables desde la cabecera.
+- Estados: **Borrador**, **En revisión**, **Cambios solicitados** y **Aprobado**. Enviar a revisión
+  guarda una versión protegida. Aprobar guarda otra versión protegida con autor y motivo.
+  Para aprobar o solicitar cambios, el proyecto debe estar en revisión y otra persona no puede
+  mantener una edición activa. Solicitar cambios exige una explicación.
+- Al modificar el HTML aprobado o enviado a revisión, se crea un nuevo borrador. El HTML aprobado
+  anterior sigue disponible mediante **Descargar HTML aprobado**. Aprobar no impide futuros borradores.
+- Historial muestra autoría, protección y comparación de líneas con el documento actual.
+  Actividad registra organización, responsables, cambios de estado, versiones, comentarios,
+  restauraciones y administración. Las versiones anteriores a equipos muestran autor desconocido.
+
+### Cuotas, eliminación y copias
+
+- `USER_STORAGE_MB` limita el **espacio privado** de cada cuenta. Los proyectos de equipo y su
+  historial cuentan únicamente en la cuota compartida del equipo, sin duplicar el consumo privado.
+  Cada equipo nuevo toma el valor inicial de `USER_STORAGE_MB`; su administrador puede cambiar
+  esa cuota desde Equipos. Cambiar la variable después no modifica las cuotas ya asignadas a equipos.
+- Usuarios muestra el consumo privado por cuenta; Equipos muestra consumo y cuota compartidos.
+  La medición es una cuota lógica del HTML, datos básicos y versiones, no el tamaño físico de MySQL.
+  Reducir una cuota no borra contenido: rechaza guardados cuyo resultado supere el límite.
+- **Limpiar versiones antiguas** conserva las últimas N, las protegidas, aprobadas, comentadas y
+  las históricas sin metadatos de protección. Los puntos con nombre y las versiones de revisión
+  nacen protegidos. Un administrador puede quitar protección a versiones no aprobadas desde Historial.
+- **Eliminar definitivamente** aparece en proyectos archivados para su propietario privado o un
+  administrador del equipo. Exige escribir el nombre exacto y no admite una edición activa.
+  Elimina HTML, versiones, comentarios y actividad; no elimina imágenes externas.
+- Equipos permite descargar una **copia JSON del equipo** (solo administradores) o del espacio privado.
+  Incluye documentos, versiones con autoría, comentarios, actividad, aprobaciones y datos del equipo.
+  Exportar proyecto e historial incluye también comentarios y actividad. Las imágenes son solo URL;
+  no se descargan ni se guardan en el hosting.
+- Para recuperar una copia, desde la terminal del servidor:
+
+  ```sh
+  node scripts/restore-backup.mjs copia.json cuenta@existente.com
+  ```
+
+  Crea proyectos privados nuevos bajo esa cuenta, conserva HTML, versiones, autoría, fechas,
+  comentarios y aprobación; no sustituye documentos existentes ni concede permisos de equipo.
+  La importación completa se revierte si no hay cuota o los datos no son válidos. Las versiones
+  recuperadas quedan protegidas. Las asignaciones deben revisarse antes de volver a compartir.
+  Las copias JSON no incluyen contraseñas o sesiones y no sustituyen un respaldo SQL de la base completa.
+  La descarga es manual; no se ha configurado ninguna tarea automática en el hosting.
+
+### Actualizar desde 1.8.0
+
+Esta versión necesita **tablas nuevas de MySQL**. La migración es aditiva y no cambia ni borra
+los proyectos existentes. Conserva un respaldo de la base y aplica una de estas opciones:
+
+- Ejecuta `npm run db:migrate` con las variables del servidor configuradas.
+- O usa `DB_AUTO_MIGRATE=true` durante el primer arranque de la versión 2.0.0. Tras comprobar
+  el arranque, vuelve a `DB_AUTO_MIGRATE=false` y reinicia.
+- En phpMyAdmin, importa primero `online/schema.sql` y después `online/collaboration-schema.sql`.
+
+No hay variables obligatorias nuevas. Despliega los archivos y recarga con Ctrl+F5.
+Prueba completa de navegador con varias cuentas y MySQL exclusivo de pruebas:
+`TEST_MYSQL=1` y `TEST_DB_*`, después `node checks/collaboration-ui.mjs` (Playwright como los otros checks).
 
 ## Historial unificado y estilos visuales en 1.8.0
 
@@ -66,8 +172,8 @@ antiguas permanecen en el historial.
 
 ## Qué se guarda
 
-- Cada usuario tiene una biblioteca privada de proyectos; el administrador
-  gestiona las cuentas, pero las rutas de proyectos siguen limitadas al propietario.
+- Cada usuario tiene una biblioteca privada y puede pertenecer a equipos. La administración
+  de cuentas no concede acceso a documentos privados; en los equipos se verifican pertenencia y rol.
 - Se guardan el HTML, su nombre y sus versiones en MySQL. **No se suben, descargan
   ni almacenan imágenes en el servidor.** Deben usar URL externas HTTP/HTTPS
   (también se admiten URL de protocolo relativo). Se rechazan imágenes locales,
@@ -80,8 +186,9 @@ antiguas permanecen en el historial.
 - **Historial** reúne las versiones permanentes del proyecto y la
   **Recuperación de esta sesión**, temporal y propia de cada pestaña. Los puntos
   temporales se pierden al cerrar o recargar la aplicación o al cerrar la cuenta.
-- No se borran versiones antiguas automáticamente. La cuota predeterminada es de
-  250 MB por usuario, contando los proyectos y todo su historial. Al agotarla se
+- No se borran versiones antiguas automáticamente; existe limpieza manual con protección.
+  La cuota privada predeterminada es de 250 MB por usuario, contando sus proyectos privados
+  y su historial. Cada equipo tiene una cuota compartida independiente. Al agotarla se
   detiene el guardado y se informa del error; no se elimina contenido para liberar sitio.
 - Si se pierde la conexión, se intenta conservar un borrador en IndexedDB de ese
   navegador. Al volver a entrar se ofrece recuperarlo. Es una ayuda de recuperación,
@@ -119,7 +226,7 @@ Conserva todos los archivos del proyecto, incluidos `online/`, `scripts/`,
 | `DB_PASSWORD` | Contraseña de MySQL |
 | `HOST` | `0.0.0.0` |
 | `PORT` | El puerto proporcionado/configurado por el hosting |
-| `USER_STORAGE_MB` | `250` inicialmente; configurable de 10 a 10000 |
+| `USER_STORAGE_MB` | `250` por cuenta privada; cuota inicial de nuevos equipos; de 10 a 10000 |
 | `AUTO_VERSION_MINUTES` | `5` por defecto; de 1 a 1440 minutos entre versiones automáticas con cambios |
 | `DB_AUTO_MIGRATE` | `true` durante la preparación inicial de las tablas |
 | `SETUP_TOKEN` | Una clave aleatoria secreta de al menos 32 caracteres, solo para la primera configuración |
@@ -141,7 +248,7 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
    la contraseña temporal que se muestra una sola vez. Deben cambiarla al entrar.
    No se envían correos y no hace falta configurar SMTP.
 
-Si prefieres preparar las tablas manualmente, importa `online/schema.sql` en
+Si prefieres preparar las tablas manualmente, importa `online/schema.sql` y después `online/collaboration-schema.sql` en
 phpMyAdmin o ejecuta `npm run db:migrate` con las variables de entorno configuradas.
 Las instrucciones `CREATE TABLE IF NOT EXISTS` no borran los datos existentes.
 No guardes las credenciales en `online/schema.sql`.
@@ -167,15 +274,15 @@ sus sesiones. Retira después `ADMIN_PASSWORD` y `ADMIN_EMAIL` del entorno. No h
 una ruta pública de recuperación del administrador.
 
 Configura copias de seguridad periódicas de **toda la base de datos MySQL** y
-conserva una copia independiente. Incluye las tablas `hcl_users`, `hcl_sessions`,
-`hcl_login_limits`, `hcl_projects` y `hcl_versions`. Los datos de los proyectos no
+conserva una copia independiente. Incluye todas las tablas con prefijo `hcl_`,
+también las de equipos, permisos, comentarios, actividad y aprobaciones. Los datos de los proyectos no
 dependen del directorio de despliegue ni de un disco de archivos persistente.
 La exportación individual es complementaria a esas copias.
 
 Las contraseñas se guardan con scrypt y sal aleatoria. Las sesiones usan cookies
 HttpOnly/SameSite y Secure en HTTPS; MySQL conserva solo el hash del token. Las
 escrituras comprueban el origen y un token CSRF, y las consultas verifican el
-propietario. El acceso tiene límites de intentos. El HTML del usuario sigue
+propietario privado o la pertenencia y el rol del equipo, además del bloqueo para editar. El acceso tiene límites de intentos. El HTML del usuario sigue
 renderizándose en los iframes aislados de la app.
 
 ## Desarrollo y modo local

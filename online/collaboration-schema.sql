@@ -1,0 +1,94 @@
+-- Additive migration. Existing private projects and versions are preserved.
+CREATE TABLE IF NOT EXISTS hcl_teams (
+ id CHAR(36) CHARACTER SET ascii PRIMARY KEY,
+ name VARCHAR(160) NOT NULL,
+ storage_limit BIGINT NOT NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS hcl_team_members (
+ team_id CHAR(36) CHARACTER SET ascii NOT NULL,
+ user_id CHAR(36) CHARACTER SET ascii NOT NULL,
+ role VARCHAR(16) NOT NULL,
+ PRIMARY KEY(team_id,user_id),
+ FOREIGN KEY(team_id) REFERENCES hcl_teams(id) ON DELETE CASCADE,
+ FOREIGN KEY(user_id) REFERENCES hcl_users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS hcl_project_team (
+ project_id CHAR(36) CHARACTER SET ascii PRIMARY KEY,
+ team_id CHAR(36) CHARACTER SET ascii NOT NULL,
+ FOREIGN KEY(project_id) REFERENCES hcl_projects(id) ON DELETE CASCADE,
+ FOREIGN KEY(team_id) REFERENCES hcl_teams(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS hcl_project_access (
+ project_id CHAR(36) CHARACTER SET ascii NOT NULL,
+ user_id CHAR(36) CHARACTER SET ascii NOT NULL,
+ role VARCHAR(16) NOT NULL,
+ PRIMARY KEY(project_id,user_id),
+ FOREIGN KEY(project_id) REFERENCES hcl_projects(id) ON DELETE CASCADE,
+ FOREIGN KEY(user_id) REFERENCES hcl_users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS hcl_project_meta (
+ project_id CHAR(36) CHARACTER SET ascii PRIMARY KEY,
+ folder VARCHAR(160) NOT NULL DEFAULT '',
+ tags VARCHAR(512) NOT NULL DEFAULT '',
+ status VARCHAR(24) NOT NULL DEFAULT 'draft',
+ assignee_id CHAR(36) CHARACTER SET ascii NULL,
+ reviewer_id CHAR(36) CHARACTER SET ascii NULL,
+ due_date DATE NULL,
+ approved_version CHAR(36) CHARACTER SET ascii NULL,
+ meta_revision INT UNSIGNED NOT NULL DEFAULT 1,
+ FOREIGN KEY(project_id) REFERENCES hcl_projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS hcl_version_info (
+ version_id CHAR(36) CHARACTER SET ascii PRIMARY KEY,
+ author_id CHAR(36) CHARACTER SET ascii NULL,
+ author_name VARCHAR(160) NOT NULL,
+ protected TINYINT NOT NULL DEFAULT 0,
+ approved TINYINT NOT NULL DEFAULT 0,
+ FOREIGN KEY(version_id) REFERENCES hcl_versions(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS hcl_edit_locks (
+ project_id CHAR(36) CHARACTER SET ascii PRIMARY KEY,
+ user_id CHAR(36) CHARACTER SET ascii NOT NULL,
+ session_hash CHAR(64) CHARACTER SET ascii NOT NULL,
+ token_hash CHAR(64) CHARACTER SET ascii NOT NULL,
+ expires_at DATETIME(3) NOT NULL,
+ FOREIGN KEY(project_id) REFERENCES hcl_projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS hcl_comments (
+ id CHAR(36) CHARACTER SET ascii PRIMARY KEY,
+ project_id CHAR(36) CHARACTER SET ascii NOT NULL,
+ version_id CHAR(36) CHARACTER SET ascii NOT NULL,
+ author_id CHAR(36) CHARACTER SET ascii NOT NULL,
+ author_name VARCHAR(160) NULL,
+ body TEXT NOT NULL,
+ anchor_text VARCHAR(500) NOT NULL DEFAULT '',
+ anchor_start INT UNSIGNED NULL,
+ resolved TINYINT NOT NULL DEFAULT 0,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ INDEX(project_id,created_at),
+ FOREIGN KEY(project_id) REFERENCES hcl_projects(id) ON DELETE CASCADE,
+ FOREIGN KEY(version_id) REFERENCES hcl_versions(id),
+ FOREIGN KEY(author_id) REFERENCES hcl_users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS hcl_activity (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ project_id CHAR(36) CHARACTER SET ascii NOT NULL,
+ actor_name VARCHAR(160) NOT NULL,
+ action VARCHAR(60) NOT NULL,
+ detail VARCHAR(500) NOT NULL DEFAULT '',
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ INDEX(project_id,id),
+ FOREIGN KEY(project_id) REFERENCES hcl_projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS hcl_notifications (
+ id CHAR(36) CHARACTER SET ascii PRIMARY KEY,
+ user_id CHAR(36) CHARACTER SET ascii NOT NULL,
+ project_id CHAR(36) CHARACTER SET ascii NULL,
+ message VARCHAR(500) NOT NULL,
+ seen TINYINT NOT NULL DEFAULT 0,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ INDEX(user_id,created_at),
+ FOREIGN KEY(user_id) REFERENCES hcl_users(id) ON DELETE CASCADE,
+ FOREIGN KEY(project_id) REFERENCES hcl_projects(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
