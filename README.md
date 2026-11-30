@@ -1,4 +1,166 @@
-# HTML-Editor-Outlook-Classic
-Versión inicial 1.5.10
+# HTML Editor · Outlook Classic — 1.6.0
 
-Versión actual: 1.5.11. Incluye pantalla completa para el área de trabajo y versión visible en la interfaz.
+Editor y visor de HTML para correo, con código y vista previa sincronizados.
+La vista Classic es una aproximación: no contiene el motor Word de Outlook.
+
+La versión 1.6.0 añade **Mis proyectos**: cuentas de usuario, espacios privados,
+autoguardado, historial permanente, restauración, exportación y recuperación
+de borradores. Funciona con **Node.js 22+ y MySQL 5.7+/8.x**; el SQL también se
+ha comprobado con MariaDB 11.4. No requiere Supabase ni servicios de terceros.
+
+## Qué se guarda
+
+- Cada usuario tiene una biblioteca privada de proyectos; el administrador
+  gestiona las cuentas, pero las rutas de proyectos siguen limitadas al propietario.
+- Se guardan el HTML, su nombre y sus versiones en MySQL. **No se suben, descargan
+  ni almacenan imágenes en el servidor.** Deben usar URL externas HTTP/HTTPS
+  (también se admiten URL de protocolo relativo). Se rechazan imágenes locales,
+  CID, `data:` y `blob:` al guardar un proyecto online.
+- El navegador carga las imágenes directamente si activas **Imágenes remotas**.
+  El historial conserva sus URL, no el contenido histórico de esos servidores.
+- El documento actual se guarda tras unos 1,5 segundos sin cambios. Las versiones
+  automáticas se agrupan aproximadamente cada minuto. **Guardar ahora**, los
+  puntos con nombre, cambiar de proyecto y restaurar conservan versiones adicionales.
+- **Versiones guardadas** pertenece al proyecto y persiste entre sesiones.
+  **Historial** es el historial temporal del editor y se vacía al cambiar de proyecto
+  o cuenta. Deshacer/rehacer mantiene su comportamiento habitual.
+- No se borran versiones antiguas automáticamente. La cuota predeterminada es de
+  250 MB por usuario, contando los proyectos y todo su historial. Al agotarla se
+  detiene el guardado y se informa del error; no se elimina contenido para liberar sitio.
+- Si se pierde la conexión, se intenta conservar un borrador en IndexedDB de ese
+  navegador. Al volver a entrar se ofrece recuperarlo. Es una ayuda de recuperación,
+  no una copia de seguridad: borrar los datos del sitio elimina esos borradores.
+- Un conflicto entre pestañas o equipos detiene el guardado y ofrece **Guardar como
+  copia**, conservando ambas variantes. No hay edición simultánea colaborativa.
+- **Exportar todo** descarga un JSON con el documento actual y todas sus versiones.
+  **Descargar HTML** sigue descargando el HTML actual. Esta versión no importa
+  automáticamente los JSON exportados; para una restauración completa del servicio
+  se utilizan las copias de MySQL.
+
+## Desplegar en Hostinger
+
+El plan debe permitir la aplicación Node.js, además de la base de datos MySQL.
+Conserva todos los archivos del proyecto, incluidos `online/`, `scripts/`,
+`package.json`, `package-lock.json` y `public/`.
+
+1. Crea una base de datos MySQL y su usuario en hPanel. Es preferible una base
+   dedicada a esta app. Anota el nombre y el usuario completos que indique Hostinger.
+2. Despliega el repositorio como aplicación Node.js. Entrada: `server.mjs`.
+   Node.js: 22 o 24. Comando de inicio: `npm start`. Las dependencias se instalan
+   con `npm ci`; el frontend ya viene compilado y no necesita un build.
+3. Configura las variables de entorno siguientes en hPanel, como valores sin
+   comillas añadidas. Las contraseñas y `SETUP_TOKEN` deben ser secretos, nunca
+   archivos publicados ni valores incluidos en Git.
+
+| Variable | Valor |
+| --- | --- |
+| `ONLINE_MODE` | `required` |
+| `APP_ORIGIN` | URL HTTPS exacta de la app, por ejemplo `https://editor.midominio.com`, sin barra final |
+| `DB_HOST` | `127.0.0.1` para MySQL de Hostinger, o el host que indique tu servicio |
+| `DB_PORT` | `3306` salvo indicación distinta |
+| `DB_NAME` | Nombre completo de la base de datos |
+| `DB_USER` | Usuario completo de la base de datos |
+| `DB_PASSWORD` | Contraseña de MySQL |
+| `HOST` | `0.0.0.0` |
+| `PORT` | El puerto proporcionado/configurado por el hosting |
+| `USER_STORAGE_MB` | `250` inicialmente; configurable de 10 a 10000 |
+| `DB_AUTO_MIGRATE` | `true` durante la preparación inicial de las tablas |
+| `SETUP_TOKEN` | Una clave aleatoria secreta de al menos 32 caracteres, solo para la primera configuración |
+
+Para generar la clave inicial, puedes ejecutar localmente:
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+4. Reinicia o vuelve a desplegar la aplicación. Al abrirla se crearán las tablas
+   que falten y aparecerá **Configurar el espacio online**. Introduce la clave
+   `SETUP_TOKEN`, tu nombre, correo y una contraseña de al menos 12 caracteres.
+   La creación inicial solo funciona mientras no exista ninguna cuenta.
+5. Después de crear el administrador, retira `SETUP_TOKEN` del entorno y cambia
+   `DB_AUTO_MIGRATE` a `false`. Reinicia otra vez. Las cuentas y proyectos permanecen
+   en MySQL; no se vuelven a crear ni se sobrescriben.
+6. Desde **Usuarios**, crea las cuentas de tus compañeros y comparte privadamente
+   la contraseña temporal que se muestra una sola vez. Deben cambiarla al entrar.
+   No se envían correos y no hace falta configurar SMTP.
+
+Si prefieres preparar las tablas manualmente, importa `online/schema.sql` en
+phpMyAdmin o ejecuta `npm run db:migrate` con las variables de entorno configuradas.
+Las instrucciones `CREATE TABLE IF NOT EXISTS` no borran los datos existentes.
+No guardes las credenciales en `online/schema.sql`.
+
+Hostinger documenta el uso de `127.0.0.1` para evitar que `localhost` se resuelva
+como IPv6 en esta conexión: [Conectar MySQL y Node.js](https://www.hostinger.com/support/connecting-a-hostinger-mysql-database-to-a-node-js-application/).
+
+## Administración y recuperación
+
+El administrador puede crear, activar y desactivar usuarios, y restablecer sus
+contraseñas temporales. Desactivar una cuenta o restablecer su contraseña cierra
+sus sesiones. Los proyectos archivados conservan todo su historial.
+
+Si olvidas la contraseña administradora, desde una terminal privada del servidor
+configura temporalmente `ADMIN_EMAIL` y `ADMIN_PASSWORD` y ejecuta:
+
+```sh
+npm run admin:reset
+```
+
+El comando cambia la contraseña de una cuenta administradora existente y cierra
+sus sesiones. Retira después `ADMIN_PASSWORD` y `ADMIN_EMAIL` del entorno. No hay
+una ruta pública de recuperación del administrador.
+
+Configura copias de seguridad periódicas de **toda la base de datos MySQL** y
+conserva una copia independiente. Incluye las tablas `hcl_users`, `hcl_sessions`,
+`hcl_login_limits`, `hcl_projects` y `hcl_versions`. Los datos de los proyectos no
+dependen del directorio de despliegue ni de un disco de archivos persistente.
+La exportación individual es complementaria a esas copias.
+
+Las contraseñas se guardan con scrypt y sal aleatoria. Las sesiones usan cookies
+HttpOnly/SameSite y Secure en HTTPS; MySQL conserva solo el hash del token. Las
+escrituras comprueban el origen y un token CSRF, y las consultas verifican el
+propietario. El acceso tiene límites de intentos. El HTML del usuario sigue
+renderizándose en los iframes aislados de la app.
+
+## Desarrollo y modo local
+
+```sh
+npm ci
+npm start
+```
+
+Para probar cuentas localmente, copia `.env.example` a `.env`, introduce una base
+MySQL de pruebas y usa `APP_ORIGIN=http://127.0.0.1:3000`. `.env` está excluido de Git.
+Para una base remota que exija TLS verificado, configura `DB_SSL=true`.
+
+Si no hay variables `DB_*` y `ONLINE_MODE` no es `required`, la app conserva su modo
+local sin cuentas. También puedes forzarlo con `ONLINE_MODE=off`. En ese modo el
+HTML y el historial de sesión siguen en memoria, y los recursos locales mantienen
+el funcionamiento de versiones anteriores. En producción usa siempre
+`ONLINE_MODE=required` para detectar una configuración online incompleta.
+
+## Comprobaciones
+
+```sh
+npm test
+```
+
+La batería base comprueba el editor, servidor y validación del modo online. Las
+pruebas de integración necesitan una instancia **exclusiva de pruebas** MySQL o
+MariaDB y permiso para crear/eliminar una base de datos de prueba temporal:
+
+```sh
+# Variables del entorno de pruebas, nunca las de producción:
+# TEST_MYSQL=1 TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=3306
+# TEST_DB_USER=... TEST_DB_PASSWORD=...
+node --test
+```
+
+La integración crea una base aleatoria `hcl_test_<id>` y elimina únicamente esa
+base al finalizar. Comprueba autenticación, cambio de contraseña, CSRF, permisos
+entre usuarios, imágenes exclusivamente externas, revisiones simultáneas,
+restauración, exportación, cuota y cierre de sesiones. Sin `TEST_MYSQL=1` se omite
+esa integración. Los controles opcionales de navegador anteriores siguen en `checks/`.
+
+Las bibliotecas del editor se recompilan opcionalmente desde `editor-src/` con
+`npm ci`, `npm run build` y `npm run build:formatter`. El historial de versiones
+anteriores y los detalles del simulador se conservan en `README.txt`.

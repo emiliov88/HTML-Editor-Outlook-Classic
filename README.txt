@@ -1,3 +1,13 @@
+VERSIÓN 1.6.0 · USUARIOS Y MIS PROYECTOS EN MYSQL
+
+Las instrucciones actuales de instalación y despliegue están en README.md.
+El modo online añade inicio de sesión, usuarios privados, autoguardado,
+versiones recuperables, borradores de emergencia y exportación de proyectos.
+Las imágenes usan exclusivamente URL externas: no se almacenan en el hosting.
+En modo online son necesarios npm ci y las variables DB_* / APP_ORIGIN.
+Las explicaciones posteriores sobre procesamiento solo local, ausencia de
+base de datos y recursos locales corresponden al modo local sin cuentas.
+
 VISOR HTML · CLASSIC — WEB INDEPENDIENTE
 
 CAMBIOS EN 1.5.11

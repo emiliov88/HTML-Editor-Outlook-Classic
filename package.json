@@ -1,9 +1,19 @@
 {
   "name": "visor-html-classic-web",
-  "version": "1.5.11",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
-  "description": "Visor HTML independiente con aproximación orientativa de Outlook Classic",
-  "engines": { "node": ">=22" },
-  "scripts": { "start": "node server.mjs", "test": "node --test" }
+  "description": "Editor HTML de correos con proyectos privados, usuarios e historial en MySQL",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test",
+    "db:migrate": "node scripts/migrate.mjs",
+    "admin:reset": "node scripts/reset-admin.mjs"
+  },
+  "dependencies": {
+    "mysql2": "3.26.0"
+  }
 }

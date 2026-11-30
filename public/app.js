@@ -1,7 +1,8 @@
+import { createCloudWorkspace } from './cloud.js?v=1.6.0';
 import { auditHtml, decodeHtml, normalizeAssetPath, processConditionals, deviceViewport, clampViewport, vmlBackgroundProperties } from './core.js?v=1.1.4';
 import { prepareMailHtml, buildEml } from './mail.js?v=1.1.2';
 import { annotateSource, cssImageUrls } from './workbench.js?v=1.5.10';
-import { createTools } from './tools.js?v=1.5.10';
+import { createTools } from './tools.js?v=1.6.0';
 import { createSourceEditor } from './editor.js?v=1.5.10';
 import { loadPreferences, savePreferences, normalizePreferences } from './preferences.js?v=1.5.10';
 import { setupHelp } from './help.js?v=1.5.10';
@@ -15,6 +16,7 @@ function updatePreferences(patch) {
 }
 const editor = createSourceEditor($('editor'), { onChange:() => onEdit(), onSelectionChange:selection => tools.onSourceSelection(selection), onBeforeReplace:() => tools.checkpoint('Antes de buscar y reemplazar'), onBeforeFormat:() => tools.checkpoint('Antes de formatear código',true), onNotice:message => toast(message), onPreferenceChange:updatePreferences, initialWrap:preferences.wrapLines, initialSplit:preferences.editorWidth, initialFormat:preferences, initialGuides:preferences.indentGuides, onLimit:() => toast('El HTML supera el límite de 2 MB.') });
 const state = { name:'documento.html', basePath:'', encoding:'UTF-8', mode:preferences.mode, device:preferences.device, landscape:preferences.landscape, dirty:false, assets:new Map(), audit:[], missing:new Set(), blocked:new Set(), removed:0, vmlBackgrounds:0, vmlBlocked:0, timer:null, loading:false, savedWidth:preferences.viewportWidth };
+let cloud;
 const MAX_HTML = 2 * 1024 * 1024;
 const tools = createTools({ editor, state, render:options => render(options), updateEditor:() => updateEditor(), jumpToLine, setMode:updateMode, toast });
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -27,13 +29,14 @@ function setDocument(text, name, encoding = 'UTF-8', basePath = '') {
   editor.value = text; state.name = name; state.encoding = encoding; state.basePath = basePath; state.dirty = false;
   $('fileName').textContent = name; $('modified').hidden = true; updateEditor(); render({resetScroll:true});
   if (text) tools.checkpoint('Documento abierto');
+  cloud?.documentReplaced();
 }
 function updateEditor() {
   const lines = editor.value.split('\n').length;
   $('editorStats').textContent = `${lines.toLocaleString('es-ES')} líneas · ${state.encoding}`;
   $('modified').hidden = !state.dirty;
 }
-function onEdit() { state.dirty = true; updateEditor(); tools.onEdit(); clearTimeout(state.timer); if (tools.applyingVisual()) return; tools.onSourceEdit(); $('renderStatus').textContent = 'Cambios pendientes…'; state.timer = setTimeout(render, 500); }
+function onEdit() { cloud?.onEdit(); state.dirty = true; updateEditor(); tools.onEdit(); clearTimeout(state.timer); if (tools.applyingVisual()) return; tools.onSourceEdit(); $('renderStatus').textContent = 'Cambios pendientes…'; state.timer = setTimeout(render, 500); }
 
 function placeholder(label) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="260" height="70"><rect width="100%" height="100%" fill="#f0f2eb"/><rect x="12" y="24" width="24" height="20" rx="2" fill="none" stroke="#9aaa91"/><path d="m14 41 6-6 5 4 4-6 5 8" fill="none" stroke="#9aaa91"/><text x="46" y="39" font-family="Arial" font-size="11" fill="#88957e">${escapeHtml(label.slice(0, 30))}</text></svg>`;
@@ -300,12 +303,13 @@ function render(options) {
   } catch (error) { $('renderStatus').textContent = 'No se ha podido actualizar la vista'; toast('Error al interpretar el HTML: ' + error.message); }
 }
 
-async function openFile(file, basePath = '') {
+async function openFile(file, basePath = '', keepAssets = false) {
   if (!/\.(html?|xhtml)$/i.test(file.name)) { toast('Selecciona un archivo .html, .htm o .xhtml.'); return; }
   if (file.size > MAX_HTML) { toast('El archivo supera el límite de 2 MB.'); return; }
-  if (!confirmReplace()) return;
+  if (cloud?.enabled ? !await cloud.beforeReplace() : !confirmReplace()) return;
   try {
     const decoded = decodeHtml(await file.arrayBuffer());
+    if (cloud?.enabled && !keepAssets) state.assets.clear();
     setDocument(decoded.text, file.name, decoded.encoding, basePath || file.webkitRelativePath || file.name);
     toast(`${file.name} abierto en este navegador`);
   } catch (error) { toast('No se pudo leer el archivo: ' + error.message); }
@@ -323,16 +327,17 @@ async function addAssets(files) {
 }
 async function handleFiles(files, folder = false) {
   try {
+    if (cloud?.enabled && !await cloud.beforeReplace()) return;
     const items = Array.from(files); const htmlFiles = items.filter(file => /\.(html?|xhtml)$/i.test(file.name));
     if (folder || items.length > 1 || !htmlFiles.length) {
       if (!await addAssets(items)) return;
-      if (htmlFiles.length === 1 && !state.basePath && !state.dirty && !editor.value) await openFile(htmlFiles[0]);
-      else { render(); toast(`${state.assets.size} imágenes disponibles. ${htmlFiles.length > 1 ? 'Abre el HTML que quieras revisar.' : 'Las rutas se resuelven en el navegador.'}`); }
+      if (htmlFiles.length === 1 && !state.basePath && !state.dirty && !editor.value) await openFile(htmlFiles[0], '', true);
+      else { render(); cloud?.onEdit(); toast(`${state.assets.size} imágenes disponibles. ${htmlFiles.length > 1 ? 'Abre el HTML que quieras revisar.' : 'Las rutas se resuelven en el navegador.'}`); }
     } else await openFile(htmlFiles[0]);
   } catch (error) { toast('No se pudieron cargar los archivos: ' + error.message); }
 }
-function newDocument() {
-  if (!confirmReplace()) return;
+async function newDocument() {
+  if (cloud?.enabled ? !await cloud.beforeReplace() : !confirmReplace()) return;
   state.assets.clear(); setDocument('','documento.html');
 }
 function download(content, name, mime = 'text/plain;charset=utf-8') {
@@ -510,3 +515,6 @@ $('layoutSelect').value = preferences.layout;
 $('workGrid').classList.toggle('layout-stacked',preferences.layout === 'stacked');
 $('resetSplit').disabled = preferences.layout === 'stacked';
 updateMode(preferences.mode); updateFrames(); updateEditor(); render();
+
+cloud = createCloudWorkspace({ editor, state, setDocument, render, updateEditor, toast, clearHistory:tools.clearHistory, cancelVisual:tools.cancelVisual });
+void cloud.init();

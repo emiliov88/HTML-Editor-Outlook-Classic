@@ -241,9 +241,11 @@ export function createTools({ editor, state, render, updateEditor, jumpToLine, s
     cancelVisual(); resetSourceSelection(); checkpoint('Antes de restaurar');
     editor.value = entry.html; Object.assign(state, { name:entry.name, encoding:entry.encoding, basePath:entry.basePath, dirty:true });
     $('fileName').textContent = state.name; updateEditor(); render(); checkpoint(`Restaurada: ${entry.label}`);
+    document.dispatchEvent(new Event('cloud-document-edited'));
     refreshHistory(entry.id); $('historyDialog').close(); toast('Versión restaurada. El HTML anterior permanece en el historial.');
   });
   return {
+    clearHistory:() => { clearTimeout(historyTimer); history.entries.length=0; selectedVersion=undefined; $('historyCount').textContent='0'; },
     checkpoint, refreshResources, restoreScroll, syncSourceSelection, resetSourceSelection, onSourceSelection, inspecting:() => inspect,
     cancelVisual, applyingVisual:() => applyingVisual,
     deferRender:() => { if (!visual) return false; finishVisual(); return true; },

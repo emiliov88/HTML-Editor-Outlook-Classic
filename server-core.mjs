@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { createCloudApi } from './online/api.mjs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -11,6 +12,8 @@ const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
   ['/boot.js', ['boot.js', 'text/javascript; charset=utf-8']],
+  ['/cloud.js', ['cloud.js', 'text/javascript; charset=utf-8']],
+  ['/cloud.css', ['cloud.css', 'text/css; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/core.js', ['core.js', 'text/javascript; charset=utf-8']],
   ['/mail.js', ['mail.js', 'text/javascript; charset=utf-8']],
@@ -39,7 +42,7 @@ const assets = new Map([
   ['/favicon.svg', ['favicon.svg', 'image/svg+xml']]
 ]);
 
-export function createServer({ outlookBridge = createOutlookBridge() } = {}) {
+export function createServer({ outlookBridge = createOutlookBridge(), cloudApi = createCloudApi() } = {}) {
   const server = http.createServer(async (req, res) => {
     const headers = {
       'X-Content-Type-Options': 'nosniff',
@@ -48,9 +51,10 @@ export function createServer({ outlookBridge = createOutlookBridge() } = {}) {
       'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
       'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; frame-src 'self' about:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"
     };
-    let pathname;
-    try { pathname = new URL(req.url, 'http://localhost').pathname; }
+    let pathname, url;
+    try { url = new URL(req.url, 'http://localhost'); pathname = url.pathname; }
     catch { res.writeHead(400, headers).end('Solicitud inválida'); return; }
+    if (await cloudApi.handle(req, res, url, headers)) return;
     if (pathname === '/api/outlook') {
       const json = (code, value) => res.writeHead(code, { ...headers, 'Content-Type':'application/json', 'Cache-Control':'no-store' }).end(JSON.stringify(value));
       if (req.method === 'GET') {
@@ -94,6 +98,7 @@ export function createServer({ outlookBridge = createOutlookBridge() } = {}) {
       res.end(req.method === 'HEAD' ? undefined : body);
     } catch { res.writeHead(500, headers).end('No se ha podido leer el recurso.'); }
   });
+  server.on('close', () => { void cloudApi.close(); });
   return server;
 }
 

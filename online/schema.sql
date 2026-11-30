@@ -1,0 +1,57 @@
+-- MySQL 5.7+/8.x and MariaDB. Private application tables; no public file paths.
+CREATE TABLE IF NOT EXISTS hcl_users (
+  id CHAR(36) CHARACTER SET ascii PRIMARY KEY,
+  email VARCHAR(190) NOT NULL UNIQUE,
+  name VARCHAR(160) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  role VARCHAR(16) NOT NULL DEFAULT 'member',
+  active TINYINT NOT NULL DEFAULT 1,
+  must_change TINYINT NOT NULL DEFAULT 0,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS hcl_sessions (
+  token_hash CHAR(64) CHARACTER SET ascii PRIMARY KEY,
+  user_id CHAR(36) CHARACTER SET ascii NOT NULL,
+  csrf CHAR(64) CHARACTER SET ascii NOT NULL,
+  expires_at DATETIME(3) NOT NULL,
+  INDEX(user_id), INDEX(expires_at),
+  FOREIGN KEY(user_id) REFERENCES hcl_users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS hcl_login_limits (
+  bucket CHAR(64) CHARACTER SET ascii PRIMARY KEY,
+  attempts INT NOT NULL DEFAULT 0,
+  expires_at DATETIME(3) NOT NULL,
+  INDEX(expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS hcl_projects (
+  id CHAR(36) CHARACTER SET ascii PRIMARY KEY,
+  owner_id CHAR(36) CHARACTER SET ascii NOT NULL,
+  name VARCHAR(160) NOT NULL,
+  file_name VARCHAR(190) NOT NULL,
+  html MEDIUMTEXT NOT NULL,
+  base_path VARCHAR(1024) NOT NULL,
+  encoding VARCHAR(40) NOT NULL,
+  revision INT UNSIGNED NOT NULL DEFAULT 1,
+  fingerprint CHAR(64) CHARACTER SET ascii NOT NULL,
+  archived TINYINT NOT NULL DEFAULT 0,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  INDEX(owner_id,updated_at),
+  FOREIGN KEY(owner_id) REFERENCES hcl_users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS hcl_versions (
+  id CHAR(36) CHARACTER SET ascii PRIMARY KEY,
+  sequence BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE,
+  project_id CHAR(36) CHARACTER SET ascii NOT NULL,
+  revision INT UNSIGNED NOT NULL,
+  label VARCHAR(160) NOT NULL,
+  name VARCHAR(160) NOT NULL,
+  file_name VARCHAR(190) NOT NULL,
+  html MEDIUMTEXT NOT NULL,
+  base_path VARCHAR(1024) NOT NULL,
+  encoding VARCHAR(40) NOT NULL,
+  byte_length INT NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  INDEX(project_id,created_at),
+  FOREIGN KEY(project_id) REFERENCES hcl_projects(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
