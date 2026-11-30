@@ -1,3 +1,12 @@
+VERSIÓN 1.7.0 · PESTAÑAS, INVITADOS Y VERSIONES AGRUPADAS
+
+Lee README.md para las instrucciones actuales. Esta versión permite varios
+proyectos en pestañas, con edición e historial independientes, y modo invitado.
+El documento actual se guarda por separado de sus versiones. Las versiones
+automáticas se crean cada cinco minutos por defecto y solo con cambios;
+AUTO_VERSION_MINUTES permite configurar el intervalo en Hostinger.
+No requiere migraciones nuevas de MySQL ni elimina versiones antiguas.
+
 VERSIÓN 1.6.0 · USUARIOS Y MIS PROYECTOS EN MYSQL
 
 Las instrucciones actuales de instalación y despliegue están en README.md.

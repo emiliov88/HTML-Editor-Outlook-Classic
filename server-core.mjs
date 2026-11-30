@@ -13,6 +13,7 @@ const assets = new Map([
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
   ['/boot.js', ['boot.js', 'text/javascript; charset=utf-8']],
   ['/cloud.js', ['cloud.js', 'text/javascript; charset=utf-8']],
+  ['/save-policy.js', ['save-policy.js', 'text/javascript; charset=utf-8']],
   ['/cloud.css', ['cloud.css', 'text/css; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/core.js', ['core.js', 'text/javascript; charset=utf-8']],

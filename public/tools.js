@@ -12,10 +12,11 @@ export function createTools({ editor, state, render, updateEditor, jumpToLine, s
   const history = new SessionHistory(); const views = new Map();
   let inspect = false, historyTimer, selectedVersion, resourceTimer, sourceTimer, sourceSelection = false, sourceRequest = 0;
   const sourceRevealModes = new Set();
+  let historyInterval=300000,historyPending=false,historyLast=Date.now();const visualWaiters=[];
   let visual = false, visualMode = '', applyingVisual = false, finishingVisual = false, finishTimer, savedVisual = false, focusVisualId;
   const documentCopy = () => ({ html:editor.value, name:state.name, encoding:state.encoding, basePath:state.basePath });
   const checkpoint = (label = 'Versión automática', force = false) => {
-    clearTimeout(historyTimer);
+    clearTimeout(historyTimer);historyTimer=null;historyPending=false;historyLast=Date.now();
     if (!editor.value && !history.entries.length) return;
     const entry = history.add(documentCopy(), label, force);
     $('historyCount').textContent = history.entries.length;
@@ -63,7 +64,7 @@ export function createTools({ editor, state, render, updateEditor, jumpToLine, s
   function cancelVisual() {
     clearTimeout(finishTimer); visual = false; finishingVisual = false;
     for (const mode of views.keys()) post(mode,'visual-mode',{active:false});
-    visualUi();
+    visualUi();for(const resolve of visualWaiters.splice(0))resolve();
   }
   function finishVisual() {
     if (!visual || finishingVisual) return;
@@ -229,6 +230,10 @@ export function createTools({ editor, state, render, updateEditor, jumpToLine, s
     }
     $('historyInfo').textContent = `${history.entries.length} de 30 versiones · solo HTML · hasta 12 MB en memoria. Se pierden al cerrar o recargar. Las imágenes locales disponibles se conservan por separado en esta sesión.`;
   }
+  function scheduleHistory() {
+    if(historyTimer||!historyPending)return;
+    historyTimer=setTimeout(()=>{historyTimer=null;if(historyPending){checkpoint();if($('historyDialog').open)refreshHistory(selectedVersion);}},Math.max(0,historyInterval-(Date.now()-historyLast)));
+  }
   $('historyButton').addEventListener('click', () => { checkpoint(); refreshHistory(selectedVersion); $('historyDialog').showModal(); });
   $('closeHistory').addEventListener('click', () => $('historyDialog').close());
   $('versionSelect').addEventListener('change', event => showVersion(event.target.value));
@@ -245,14 +250,24 @@ export function createTools({ editor, state, render, updateEditor, jumpToLine, s
     refreshHistory(entry.id); $('historyDialog').close(); toast('Versión restaurada. El HTML anterior permanece en el historial.');
   });
   return {
-    clearHistory:() => { clearTimeout(historyTimer); history.entries.length=0; selectedVersion=undefined; $('historyCount').textContent='0'; },
+    clearHistory:() => { clearTimeout(historyTimer);historyTimer=null;historyPending=false;historyLast=Date.now();history.entries.length=0;selectedVersion=undefined;$('historyCount').textContent='0'; },
+    prepareSwitch:() => { if(!visual)return Promise.resolve();return new Promise(resolve=>{visualWaiters.push(resolve);finishVisual();}); },
+    setHistoryInterval:milliseconds => { historyInterval=milliseconds;clearTimeout(historyTimer);historyTimer=null;scheduleHistory(); },
+    captureSession:() => ({entries:history.entries.slice(),sequence:history.sequence,selectedVersion,historyPending,historyLast,scroll:Object.fromEntries([...views].map(([mode,view])=>[mode,{...view.scroll}]))}),
+    restoreSession:session => {
+      clearTimeout(historyTimer);historyTimer=null;clearTimeout(sourceTimer);resetSourceSelection();
+      history.entries=session?.entries?.slice() || [];history.sequence=session?.sequence || 0;selectedVersion=session?.selectedVersion;
+      historyPending=Boolean(session?.historyPending);historyLast=session?.historyLast || Date.now();$('historyCount').textContent=history.entries.length;
+      for(const [mode,view] of views)view.scroll={...(session?.scroll?.[mode] || {x:0,y:0})};
+      scheduleHistory();
+    },
     checkpoint, refreshResources, restoreScroll, syncSourceSelection, resetSourceSelection, onSourceSelection, inspecting:() => inspect,
     cancelVisual, applyingVisual:() => applyingVisual,
     deferRender:() => { if (!visual) return false; finishVisual(); return true; },
     onSourceEdit:() => { if (visual && !applyingVisual) cancelVisual(); structureUi.pending(); },
     editingFor:mode => visual && mode === visualMode,
     onModeChange:() => { if (visual) finishVisual(); },
-    onEdit:() => { clearTimeout(historyTimer); historyTimer = setTimeout(() => { checkpoint(); if ($('historyDialog').open) refreshHistory(selectedVersion); }, 2000); },
+    onEdit:() => { historyPending=true;scheduleHistory(); },
     resetScroll:() => { for (const view of views.values()) view.scroll = { x:0, y:0 }; },
     beginView:(mode, source) => { const scroll = views.get(mode)?.scroll || { x:0, y:0 }; const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2,'0')).join(''); const elements = new Map(), exclusions = [], masked = maskConditionals(source,mode); const view = { token, scroll, elements, exclusions, masked, nodes:new Map(), texts:editableTextRanges(source,mode,{elements,exclusions,masked}), changes:new Map(), resources:[], source, expectedSource:source }; views.set(mode, view); return view; },
     afterRender:() => { $('inspectorPanel').hidden = true; refreshResources(); structureUi.refresh(); }

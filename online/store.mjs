@@ -143,15 +143,18 @@ export async function createMySqlStore(config) {
         await ownerLock(db,userId);
         const row = await owned(db,userId,id,true); revisionCheck(row,revision);
             const changed = row.fingerprint !== fingerprint(doc);
-        const latest = await one(db,'SELECT created_at FROM hcl_versions WHERE project_id=? ORDER BY sequence DESC LIMIT 1',[id]);
-        const takeSnapshot = Boolean(label) || (changed && (!latest || Date.now()-Date.parse(iso(latest.created_at)) >= 60000));
+        const latest = await one(db,'SELECT * FROM hcl_versions WHERE project_id=? ORDER BY sequence DESC LIMIT 1',[id]);
+        const sameVersion = Boolean(latest && fingerprint(documentRow(latest)) === fingerprint(doc));
+        const interval = config.historyIntervalMs || 300000;
+        const remaining = latest ? Math.max(0, interval - (Date.now()-Date.parse(iso(latest.created_at)))) : 0;
+        const takeSnapshot = label ? !(sameVersion && latest.label === label) : !sameVersion && remaining === 0;
         const oldDoc = documentRow(row);
         await reserve(db,userId,documentBytes(doc)-documentBytes(oldDoc)+(takeSnapshot?documentBytes(doc):0));
         const nextRevision = row.revision+(changed?1:0);
         if (changed) await db.execute(`UPDATE hcl_projects SET name=?,file_name=?,html=?,base_path=?,encoding=?,fingerprint=?,revision=?,updated_at=UTC_TIMESTAMP(3)
           WHERE id=? AND owner_id=?`,[doc.name,doc.fileName,doc.html,doc.basePath,doc.encoding,fingerprint(doc),nextRevision,id,userId]);
         if (takeSnapshot) await snapshot(db,id,{...doc,revision:nextRevision},label || 'Versión automática');
-        return {id,revision:nextRevision,updatedAt:iso((await owned(db,userId,id)).updated_at)};
+        return {id,revision:nextRevision,updatedAt:iso((await owned(db,userId,id)).updated_at),versionSaved:takeSnapshot,versionUnchanged:sameVersion,nextVersionInMs:takeSnapshot?interval:remaining};
       });
     },
     async archiveProject(userId,id,revision,archived) {

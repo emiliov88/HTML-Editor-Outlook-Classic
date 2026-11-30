@@ -9,6 +9,9 @@ test('modo online exige configuración completa y origen HTTPS exacto',()=>{
   const base={DB_NAME:'app',DB_USER:'app',DB_PASSWORD:'test',APP_ORIGIN:'https://editor.example.com'};
   assert.equal(onlineConfig(base).secure,true);
   assert.equal(onlineConfig(base).database.host,'127.0.0.1');
+  assert.equal(onlineConfig(base).historyIntervalMs,300000);
+  assert.equal(onlineConfig({...base,AUTO_VERSION_MINUTES:'10'}).historyIntervalMs,600000);
+  assert.throws(()=>onlineConfig({...base,AUTO_VERSION_MINUTES:'0'}),/AUTO_VERSION_MINUTES/);
   assert.throws(()=>onlineConfig({...base,APP_ORIGIN:'https://editor.example.com/'}),/origen HTTPS/);
   assert.throws(()=>onlineConfig({...base,APP_ORIGIN:'http://editor.example.com'}),/origen HTTPS/);
   assert.equal(onlineConfig({...base,APP_ORIGIN:'http://127.0.0.1:3000'}).secure,false);

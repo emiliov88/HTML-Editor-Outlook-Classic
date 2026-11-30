@@ -29,7 +29,7 @@ export function createCloudApi(options = {}) {
     const token=opaqueToken(),csrf=opaqueToken();
     await store.createSession(user.id,digest(token),csrf,passwordHash);
     res.setHeader('Set-Cookie',cookie(token));
-    return {enabled:true,user,csrf};
+    return {enabled:true,user,csrf,historyIntervalMs:config.historyIntervalMs || 300000};
   }
   async function handle(req,res,url,baseHeaders) {
     if (!url.pathname.startsWith('/api/cloud/')) return false;
@@ -47,7 +47,7 @@ export function createCloudApi(options = {}) {
       const session=tokenHash?await store.session(tokenHash):null;
       const path=url.pathname.slice('/api/cloud'.length);
       if (path==='/session' && req.method==='GET') {
-        json(200,{enabled:true,...(session || {user:null}),setupRequired:!await store.hasUsers()});return true;
+        json(200,{enabled:true,...(session || {user:null}),historyIntervalMs:config.historyIntervalMs || 300000,setupRequired:!await store.hasUsers()});return true;
       }
       if ((path==='/login' || path==='/setup') && req.method==='POST') {
         const input=await body(req,4096);

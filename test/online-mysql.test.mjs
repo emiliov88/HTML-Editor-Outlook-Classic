@@ -87,6 +87,24 @@ test('MySQL: cuentas privadas, sesiones, versiones y control de concurrencia',{s
     assert.equal(exported.versions.length,first.length+second.length);
     assert.equal(new Set(exported.versions.map(item=>item.id)).size,exported.versions.length);
   });
+  await t.test('separa el autoguardado del historial y toma una sola versión tras el intervalo con cambios',async()=>{
+    const initial=await request('/projects',{method:'POST',session:member,body:{name:'Intervalos',fileName:'intervalos.html',html:'<p>Original</p>'}});
+    const projectId=initial.body.id;
+    const content={...initial.body,html:'<p>Trabajo reciente</p>'};
+    const first=await request('/projects/'+projectId,{method:'PUT',session:member,body:content});
+    assert.equal(first.status,200);assert.equal(first.body.versionSaved,false);
+    content.revision=first.body.revision;
+    for(let i=0;i<3;i++)assert.equal((await request('/projects/'+projectId,{method:'PUT',session:member,body:content})).body.versionSaved,false);
+    assert.equal((await request('/projects/'+projectId+'/versions',{session:member})).body.versions.length,1);
+    await admin.execute('UPDATE `'+database+'`.hcl_versions SET created_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 6 MINUTE) WHERE project_id=?',[projectId]);
+    const due=await request('/projects/'+projectId,{method:'PUT',session:member,body:content});
+    assert.equal(due.body.versionSaved,true);assert.equal(due.body.revision,content.revision);
+    assert.equal((await request('/projects/'+projectId+'/versions',{session:member})).body.versions.length,2);
+    assert.equal((await request('/projects/'+projectId,{method:'PUT',session:member,body:content})).body.versionUnchanged,true);
+    assert.equal((await request('/projects/'+projectId+'/versions',{session:member})).body.versions.length,2);
+    for(let i=0;i<2;i++)assert.equal((await request('/projects/'+projectId,{method:'PUT',session:member,body:{...content,label:'Aprobado'}})).status,200);
+    assert.equal((await request('/projects/'+projectId+'/versions',{session:member})).body.versions.length,3);
+  });
   await t.test('desactivar y restablecer contraseña invalidan sesiones',async()=>{
     const reset=await request('/users/'+other.user.id+'/reset',{method:'POST',session:root,body:{}});assert.equal(reset.status,200);
     assert.equal((await request('/projects',{session:other})).status,401);

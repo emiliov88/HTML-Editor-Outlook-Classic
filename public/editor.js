@@ -10,7 +10,7 @@ const phrases = { Find:'Buscar', Replace:'Reemplazar', next:'Siguiente', previou
 
 export function createSourceEditor(parent, { onChange, onSelectionChange, onBeforeReplace, onBeforeFormat, onNotice, onPreferenceChange, initialWrap = false, initialSplit = 50, initialFormat = {}, initialGuides = true, onLimit, maxLength = 2 * 1024 * 1024 }) {
   const wrap = new Compartment(), tabWidth = new Compartment(); let formatOptions = normalizeFormatOptions(initialFormat);
-  let wrapping = initialWrap, indentGuides = initialGuides, lintTimer, currentText = '', diagnostics = [], selectingProgrammatically = false;
+  let wrapping = initialWrap, indentGuides = initialGuides, lintTimer, currentText = '', diagnostics = [], selectingProgrammatically = false, sessionEpoch = 0;
   const highlighting = HighlightStyle.define([
     { tag:tags.tagName, color:'#88d4b8' }, { tag:tags.angleBracket, color:'#9bb9b2' },
     { tag:tags.attributeName, color:'#c5b8ff' }, { tag:tags.attributeValue, color:'#ebcc92' },
@@ -206,7 +206,14 @@ export function createSourceEditor(parent, { onChange, onSelectionChange, onBefo
   setupSplitter(initialSplit,onPreferenceChange); status(); scheduleSyntax();
   return {
     get value() { return currentText; },
-    set value(text) { clearTimeout(lintTimer); view.setState(EditorState.create({doc:String(text),extensions:extensions()})); currentText = view.state.doc.toString(); showDiagnostics([]); status(); scheduleSyntax(); },
+    set value(text) { sessionEpoch++; clearTimeout(lintTimer); view.setState(EditorState.create({doc:String(text),extensions:extensions()})); currentText = view.state.doc.toString(); showDiagnostics([]); status(); scheduleSyntax(); },
+    captureSession() { return {state:view.state,text:currentText,scrollTop:view.scrollDOM.scrollTop,scrollLeft:view.scrollDOM.scrollLeft}; },
+    restoreSession(session) {
+      const epoch=++sessionEpoch;clearTimeout(lintTimer);currentText=session.state.doc.toString();view.setState(session.state);
+      view.dispatch({effects:[wrap.reconfigure(wrapping ? EditorView.lineWrapping : []),tabWidth.reconfigure(EditorState.tabSize.of(formatOptions.formatIndent === 'tabs' ? 4 : Number(formatOptions.formatIndent)))]});
+      showDiagnostics([]);status();scheduleSyntax();
+      requestAnimationFrame(()=>{if(epoch===sessionEpoch)view.scrollDOM.scrollTo({top:session.scrollTop,left:session.scrollLeft});});
+    },
     get selectionStart() { return view.state.selection.main.from; },
     get selectionEnd() { return view.state.selection.main.to; },
     selectRange, focus:() => view.focus(),

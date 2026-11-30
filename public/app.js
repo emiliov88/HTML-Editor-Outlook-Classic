@@ -1,9 +1,9 @@
-import { createCloudWorkspace } from './cloud.js?v=1.6.0';
+import { createCloudWorkspace } from './cloud.js?v=1.7.0';
 import { auditHtml, decodeHtml, normalizeAssetPath, processConditionals, deviceViewport, clampViewport, vmlBackgroundProperties } from './core.js?v=1.1.4';
 import { prepareMailHtml, buildEml } from './mail.js?v=1.1.2';
 import { annotateSource, cssImageUrls } from './workbench.js?v=1.5.10';
-import { createTools } from './tools.js?v=1.6.0';
-import { createSourceEditor } from './editor.js?v=1.5.10';
+import { createTools } from './tools.js?v=1.7.0';
+import { createSourceEditor } from './editor.js?v=1.7.0';
 import { loadPreferences, savePreferences, normalizePreferences } from './preferences.js?v=1.5.10';
 import { setupHelp } from './help.js?v=1.5.10';
 
@@ -306,11 +306,11 @@ function render(options) {
 async function openFile(file, basePath = '', keepAssets = false) {
   if (!/\.(html?|xhtml)$/i.test(file.name)) { toast('Selecciona un archivo .html, .htm o .xhtml.'); return; }
   if (file.size > MAX_HTML) { toast('El archivo supera el límite de 2 MB.'); return; }
-  if (cloud?.enabled ? !await cloud.beforeReplace() : !confirmReplace()) return;
+  if (!cloud?.enabled && !confirmReplace()) return;
   try {
     const decoded = decodeHtml(await file.arrayBuffer());
-    if (cloud?.enabled && !keepAssets) state.assets.clear();
-    setDocument(decoded.text, file.name, decoded.encoding, basePath || file.webkitRelativePath || file.name);
+    if(cloud?.enabled) await cloud.openDocument({html:decoded.text,fileName:file.name,name:file.name.replace(/\.(?:html?|xhtml)$/i,''),encoding:decoded.encoding,basePath:basePath || file.webkitRelativePath || file.name});
+    else setDocument(decoded.text, file.name, decoded.encoding, basePath || file.webkitRelativePath || file.name);
     toast(`${file.name} abierto en este navegador`);
   } catch (error) { toast('No se pudo leer el archivo: ' + error.message); }
 }
@@ -329,6 +329,7 @@ async function handleFiles(files, folder = false) {
   try {
     if (cloud?.enabled && !await cloud.beforeReplace()) return;
     const items = Array.from(files); const htmlFiles = items.filter(file => /\.(html?|xhtml)$/i.test(file.name));
+    if(cloud?.enabled && (folder || items.length!==1 || !htmlFiles.length)){toast('Abre un HTML con imágenes mediante URL externas. No se cargan archivos de imagen.');return;}
     if (folder || items.length > 1 || !htmlFiles.length) {
       if (!await addAssets(items)) return;
       if (htmlFiles.length === 1 && !state.basePath && !state.dirty && !editor.value) await openFile(htmlFiles[0], '', true);
@@ -337,7 +338,8 @@ async function handleFiles(files, folder = false) {
   } catch (error) { toast('No se pudieron cargar los archivos: ' + error.message); }
 }
 async function newDocument() {
-  if (cloud?.enabled ? !await cloud.beforeReplace() : !confirmReplace()) return;
+  if(cloud?.enabled){await cloud.openDocument({});return;}
+  if(!confirmReplace())return;
   state.assets.clear(); setDocument('','documento.html');
 }
 function download(content, name, mime = 'text/plain;charset=utf-8') {
@@ -347,7 +349,7 @@ function download(content, name, mime = 'text/plain;charset=utf-8') {
 function downloadHtml() {
   const normalized = editor.value.replace(/<meta\b[^>]*>/gi, tag => tag.replace(/(charset\s*=\s*["']?)[\w-]+/i, '$1utf-8'));
   download('\ufeff' + normalized, state.name.replace(/\.(x?html?)$/i, '') + '.html', 'text/html;charset=utf-8');
-  state.dirty = false; $('modified').hidden = true; toast('Descarga iniciada. Las imágenes mantienen sus rutas originales.');
+  state.dirty = false; $('modified').hidden = true; document.dispatchEvent(new Event('cloud-document-downloaded')); toast('Descarga iniciada. Las imágenes mantienen sus rutas originales.');
 }
 function emailCopy() {
   if (!editor.value.trim()) throw Error('Abre o pega un documento HTML primero.');
@@ -516,5 +518,14 @@ $('workGrid').classList.toggle('layout-stacked',preferences.layout === 'stacked'
 $('resetSplit').disabled = preferences.layout === 'stacked';
 updateMode(preferences.mode); updateFrames(); updateEditor(); render();
 
-cloud = createCloudWorkspace({ editor, state, setDocument, render, updateEditor, toast, clearHistory:tools.clearHistory, cancelVisual:tools.cancelVisual });
+cloud = createCloudWorkspace({editor,state,toast,updateEditor,historyIntervalChanged:tools.setHistoryInterval,
+  captureView:async()=>{await tools.prepareSwitch();return {editor:editor.captureSession(),tools:tools.captureSession(),stage:{left:$('previewStage').scrollLeft,top:$('previewStage').scrollTop}};},
+  activateView:(doc,session)=>{
+    clearTimeout(state.timer);tools.cancelVisual();tools.resetSourceSelection();state.assets.clear();
+    if(session?.editor?.text===doc.html)editor.restoreSession(session.editor);else editor.value=doc.html;
+    Object.assign(state,{name:doc.fileName,basePath:doc.basePath || '',encoding:doc.encoding || 'UTF-8',dirty:Boolean(doc.dirty)});
+    $('fileName').textContent=state.name;tools.restoreSession(session?.tools);if(!session?.tools&&doc.html)tools.checkpoint('Documento abierto');updateEditor();render();
+    $('previewStage').scrollTo(session?.stage || {left:0,top:0});
+  }
+});
 void cloud.init();

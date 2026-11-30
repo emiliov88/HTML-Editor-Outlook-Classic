@@ -1,12 +1,42 @@
-# HTML Editor · Outlook Classic — 1.6.0
+# HTML Editor · Outlook Classic — 1.7.0
 
 Editor y visor de HTML para correo, con código y vista previa sincronizados.
 La vista Classic es una aproximación: no contiene el motor Word de Outlook.
 
-La versión 1.6.0 añade **Mis proyectos**: cuentas de usuario, espacios privados,
+La versión 1.6.0 añadió **Mis proyectos**: cuentas de usuario, espacios privados,
 autoguardado, historial permanente, restauración, exportación y recuperación
 de borradores. Funciona con **Node.js 22+ y MySQL 5.7+/8.x**; el SQL también se
 ha comprobado con MariaDB 11.4. No requiere Supabase ni servicios de terceros.
+
+## Pestañas, invitados e historial en 1.7.0
+
+- Abrir un proyecto crea una pestaña dentro del área de trabajo. Si ya está
+  abierto, se activa su pestaña existente. Se conservan el código, cursor,
+  desplazamiento, plegado y deshacer/rehacer de cada documento.
+- Cerrar una pestaña guarda los cambios pendientes del proyecto y no lo borra
+  de MySQL. Si falla el guardado, la pestaña permanece abierta. Las pestañas de
+  proyectos guardados se recuperan al recargar dentro de la misma sesión del navegador.
+- **Continuar como invitado** permite editar, previsualizar y descargar HTML
+  sin cuenta. Sus documentos e historial son temporales: no se envían al servidor
+  ni se recuperan después de recargar o cerrar el navegador. Al entrar en una cuenta
+  se conservan esos documentos abiertos y solo se suben al pulsar **Guardar en mi cuenta**.
+- El documento actual se guarda tras unos 3 segundos de pausa, con un mínimo de
+  15 segundos entre autoguardados y un máximo de 30 segundos de escritura continua
+  antes de intentar guardarlo. Guardar ahora, cambiar de pestaña y cerrar pueden
+  guardar inmediatamente los cambios pendientes.
+- El historial permanente crea versiones automáticas cada **5 minutos**, solo
+  si hay cambios desde la última versión. Cambiar de pestaña, abrir el historial
+  o pulsar repetidamente Guardar ahora no añade puntos duplicados.
+- **Crear punto de restauración** sigue disponible para conservar hitos con nombre.
+  Repetir el mismo nombre con el mismo contenido no duplica esa última versión.
+- El intervalo se configura en Hostinger con AUTO_VERSION_MINUTES=5
+  (entre 1 y 1440). La variable es opcional; su valor predeterminado es 5 minutos.
+  Se aplica a todas las cuentas y no cambia la frecuencia del guardado del documento.
+
+Esta actualización no requiere cambios del esquema de MySQL. Para actualizar desde
+1.6.0, conserva las credenciales y DB_AUTO_MIGRATE=false, despliega el código y
+recarga con Ctrl+F5. No hace falta volver a configurar el administrador. Las versiones
+antiguas permanecen en el historial.
 
 ## Qué se guarda
 
@@ -18,12 +48,12 @@ ha comprobado con MariaDB 11.4. No requiere Supabase ni servicios de terceros.
   CID, `data:` y `blob:` al guardar un proyecto online.
 - El navegador carga las imágenes directamente si activas **Imágenes remotas**.
   El historial conserva sus URL, no el contenido histórico de esos servidores.
-- El documento actual se guarda tras unos 1,5 segundos sin cambios. Las versiones
-  automáticas se agrupan aproximadamente cada minuto. **Guardar ahora**, los
-  puntos con nombre, cambiar de proyecto y restaurar conservan versiones adicionales.
+- El documento actual y las versiones del historial se guardan por separado,
+  siguiendo los intervalos descritos arriba. Los puntos manuales y las restauraciones
+  conservan hitos adicionales.
 - **Versiones guardadas** pertenece al proyecto y persiste entre sesiones.
   **Historial** es el historial temporal del editor y se vacía al cambiar de proyecto
-  o cuenta. Deshacer/rehacer mantiene su comportamiento habitual.
+  o cuenta. Cada pestaña conserva su propio historial temporal.
 - No se borran versiones antiguas automáticamente. La cuota predeterminada es de
   250 MB por usuario, contando los proyectos y todo su historial. Al agotarla se
   detiene el guardado y se informa del error; no se elimina contenido para liberar sitio.
@@ -64,6 +94,7 @@ Conserva todos los archivos del proyecto, incluidos `online/`, `scripts/`,
 | `HOST` | `0.0.0.0` |
 | `PORT` | El puerto proporcionado/configurado por el hosting |
 | `USER_STORAGE_MB` | `250` inicialmente; configurable de 10 a 10000 |
+| `AUTO_VERSION_MINUTES` | `5` por defecto; de 1 a 1440 minutos entre versiones automáticas con cambios |
 | `DB_AUTO_MIGRATE` | `true` durante la preparación inicial de las tablas |
 | `SETUP_TOKEN` | Una clave aleatoria secreta de al menos 32 caracteres, solo para la primera configuración |
 
