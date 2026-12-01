@@ -1,4 +1,4 @@
-# HTML Editor · Outlook Classic — 2.1.2
+# HTML Editor · Outlook Classic — 2.1.4
 
 Editor y visor de HTML para correo, con código y vista previa sincronizados.
 La vista Classic es una aproximación: no contiene el motor Word de Outlook.
@@ -7,6 +7,16 @@ La versión 1.6.0 añadió **Mis proyectos**: cuentas de usuario, espacios priva
 autoguardado, historial permanente, restauración, exportación y recuperación
 de borradores. Funciona con **Node.js 22+ y MySQL 5.7+/8.x**; el SQL también se
 ha comprobado con MariaDB 11.4. No requiere Supabase ni servicios de terceros.
+
+## Tamaño del documento en 2.1.4
+
+El pie del código muestra el tamaño del HTML actual en B, KB o MB junto a las
+líneas y la codificación. Se actualiza al editar, abrir o cambiar de documento,
+incluidas las ediciones visuales y las restauraciones. El cálculo usa los bytes
+del texto en UTF-8; las unidades KB y MB son decimales (1000 y 1000000 bytes).
+El detalle al pasar el puntero muestra los bytes exactos. No incluye el contenido
+de las imágenes externas, ni el empaquetado del correo .eml. La ayuda explica
+este indicador. No requiere nuevas variables ni migraciones.
 
 ## Ayuda revisada en 2.1.2
 

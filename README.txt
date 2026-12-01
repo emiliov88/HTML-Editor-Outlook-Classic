@@ -1,3 +1,10 @@
+VERSIÓN 2.1.4 · TAMAÑO DEL DOCUMENTO
+
+El pie del código muestra el tamaño del HTML en B, KB o MB y los bytes exactos
+al pasar el puntero. Se actualiza al editar y cambiar de documento. El cálculo
+es en UTF-8 y no incluye imágenes externas ni el empaquetado del correo .eml.
+No requiere nuevas variables ni migraciones. Despliega y recarga con Ctrl+F5.
+
 VERSIÓN 2.1.2 · AYUDA ACTUALIZADA
 
 Ayuda (F1) incluye 16 temas con guía de proyectos, carpetas, equipos, turnos de

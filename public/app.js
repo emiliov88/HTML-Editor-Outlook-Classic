@@ -8,6 +8,8 @@ import { loadPreferences, savePreferences, normalizePreferences } from './prefer
 import { setupHelp } from './help.js?v=1.5.10';
 
 const $ = id => document.getElementById(id);
+const htmlEncoder = new TextEncoder();
+const sizeNumber = new Intl.NumberFormat('es-ES', { maximumFractionDigits:1 });
 let preferences = loadPreferences();
 function updatePreferences(patch) {
   preferences = normalizePreferences({...preferences,...patch});
@@ -32,8 +34,12 @@ function setDocument(text, name, encoding = 'UTF-8', basePath = '') {
   cloud?.documentReplaced();
 }
 function updateEditor() {
-  const lines = editor.value.split('\n').length;
-  $('editorStats').textContent = `${lines.toLocaleString('es-ES')} líneas · ${state.encoding}`;
+  const text = editor.value, lines = text.split('\n').length;
+  const bytes = htmlEncoder.encode(text).byteLength;
+  const size = bytes < 1000 ? `${bytes} B` : bytes < 1000000
+    ? `${sizeNumber.format(bytes / 1000)} KB` : `${sizeNumber.format(bytes / 1000000)} MB`;
+  $('editorStats').textContent = `${lines.toLocaleString('es-ES')} líneas · ${state.encoding} · ${size}`;
+  $('editorStats').title = `Tamaño del código HTML en UTF-8: ${bytes.toLocaleString('es-ES')} bytes. No incluye imágenes externas.`;
   $('modified').hidden = !state.dirty;
 }
 function onEdit() { cloud?.onEdit(); state.dirty = true; updateEditor(); tools.onEdit(); clearTimeout(state.timer); if (tools.applyingVisual()) return; tools.onSourceEdit(); $('renderStatus').textContent = 'Cambios pendientes…'; state.timer = setTimeout(render, 500); }

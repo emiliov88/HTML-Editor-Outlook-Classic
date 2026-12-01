@@ -1,6 +1,6 @@
 {
   "name": "visor-html-classic-web",
-  "version": "2.1.2",
+  "version": "2.1.4",
   "private": true,
   "type": "module",
   "description": "Editor HTML de correos con proyectos privados, usuarios e historial en MySQL",
