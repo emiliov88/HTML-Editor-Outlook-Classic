@@ -18,8 +18,22 @@ try {
   await page.locator('#helpButton').click();
   await page.locator('#helpDialog').waitFor({state:'visible'});
   assert.equal(await page.locator('#helpSearch').evaluate(element => element === document.activeElement),true);
-  assert.equal(await page.locator('[data-help-topic]').count(),11);
-  assert.equal(await page.locator('[data-help-topic]:visible').count(),11);
+  assert.equal(await page.locator('[data-help-topic]').count(),16);
+  assert.equal(await page.locator('[data-help-topic]:visible').count(),16);
+  const topicIds = await page.locator('[data-help-topic]').evaluateAll(items => items.map(item => item.id));
+  assert.equal(new Set(topicIds).size,16);
+  const targets = await page.locator('[data-help-target]').evaluateAll(items => items.map(item => item.dataset.helpTarget));
+  for (const id of targets) {
+    assert.ok(topicIds.includes(id),'El acceso directo tiene un tema: '+id);
+    await page.locator('[data-help-target="'+id+'"]').click();
+    assert.equal(await page.locator('#'+id).getAttribute('open'),'');
+    assert.equal(await page.locator('#'+id+' > summary').evaluate(element => element === document.activeElement),true);
+  }
+  for (const [query,id] of [['carpeta','helpProjects'],['tomar edicion','helpEditing'],['cuota compartida','helpAccounts'],['aprobaciones','helpReview'],['autoguardado','helpHistory'],['invitado','helpAccounts']]) {
+    await page.locator('#helpSearch').fill(query);
+    assert.equal(await page.locator('#'+id).isVisible(),true,'La búsqueda encuentra '+query);
+    assert.equal(await page.locator('#'+id).getAttribute('open'),'');
+  }
   await page.locator('#helpSearch').fill('sangria');
   assert.equal(await page.locator('#helpEditor').isVisible(),true,'La búsqueda encuentra palabras acentuadas');
   assert.equal(await page.locator('#helpEditor').getAttribute('open'),'');
@@ -72,11 +86,25 @@ try {
     assert.equal(await page.locator('#helpDialog').evaluate(element => element.scrollWidth <= element.clientWidth),true);
     await page.locator('[data-help-target="helpShortcuts"]').click();
     assert.equal(await page.locator('#helpContent').evaluate(element => element.scrollWidth <= element.clientWidth),true,'La tabla de atajos cabe en móvil');
+    await page.locator('[data-help-target="helpProjects"]').click();
+    assert.equal(await page.locator('#helpProjects').evaluate(element => {
+      const box = element.getBoundingClientRect(), area = document.getElementById('helpContent').getBoundingClientRect();
+      return box.top >= area.top - 1 && box.top < area.bottom;
+    }),true,'La guía de proyectos se puede consultar en móvil');
+    if (width === 390 && process.env.HELP_MOBILE_SCREENSHOT) await page.locator('#helpDialog').screenshot({path:process.env.HELP_MOBILE_SCREENSHOT});
     await page.locator('#closeHelp').click();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true,'Los botones de la pantalla principal caben en el ancho disponible');
   }
+  // The contextual folder explanation must remain accessible and fit its form.
+  await page.evaluate(() => document.getElementById('collaborationDialog').showModal());
+  assert.equal(await page.locator('#collaborationFolder').getAttribute('aria-describedby'),'collaborationFolderHint');
+  assert.equal(await page.locator('#collaborationFolderHint').isVisible(),true);
+  assert.match(await page.locator('#collaborationFolderHint').innerText(),/No crea carpetas reales ni cambia los permisos/);
+  assert.equal(await page.locator('#collaborationDialog').evaluate(element => element.scrollWidth <= element.clientWidth),true);
+  if (process.env.HELP_FOLDER_SCREENSHOT) await page.locator('#collaborationDialog').screenshot({path:process.env.HELP_FOLDER_SCREENSHOT});
+  await page.locator('#closeCollaboration').click();
   assert.deepEqual(errors,[]);
-  console.log('OK: guía con 11 temas, búsqueda sin acentos, navegación, foco, F1/Escape, aviso integrado, diseño móvil y descarga .eml desde el botón renombrado.');
+  console.log('OK: guía con 16 temas, accesos a funciones actuales, búsqueda sin acentos, foco, F1/Escape, ayuda contextual de carpeta, diseño móvil y descarga .eml.');
 } finally {
   await browser?.close(); await new Promise(resolve => server.close(resolve));
 }

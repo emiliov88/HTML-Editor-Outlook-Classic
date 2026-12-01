@@ -1,4 +1,4 @@
-# HTML Editor · Outlook Classic — 2.1.1
+# HTML Editor · Outlook Classic — 2.1.2
 
 Editor y visor de HTML para correo, con código y vista previa sincronizados.
 La vista Classic es una aproximación: no contiene el motor Word de Outlook.
@@ -7,6 +7,18 @@ La versión 1.6.0 añadió **Mis proyectos**: cuentas de usuario, espacios priva
 autoguardado, historial permanente, restauración, exportación y recuperación
 de borradores. Funciona con **Node.js 22+ y MySQL 5.7+/8.x**; el SQL también se
 ha comprobado con MariaDB 11.4. No requiere Supabase ni servicios de terceros.
+
+## Ayuda revisada en 2.1.2
+
+La guía de Ayuda (F1) tiene 16 temas y accesos a Proyectos, Equipos, Turno de
+edición, Revisiones, Guardado e historial y Cuentas y cuotas. Explica las pestañas,
+carpetas y etiquetas, permisos, traspasos con LED, aprobaciones, recuperación,
+eliminación, copias, cuotas y límites del invitado. Conserva la guía del editor,
+los estilos visuales, las imágenes externas y las descargas. El campo Carpeta
+incluye una explicación visible y accesible.
+
+Actualizar desde 2.1.1 no requiere nuevas variables ni migraciones.
+Despliega y recarga con Ctrl+F5. Comprobación: `node checks/help-ui.mjs`.
 
 ## Interfaz y eliminación directa en 2.1.1
 

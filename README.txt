@@ -1,3 +1,11 @@
+VERSIÓN 2.1.2 · AYUDA ACTUALIZADA
+
+Ayuda (F1) incluye 16 temas con guía de proyectos, carpetas, equipos, turnos de
+edición, revisiones, guardado, recuperación, cuotas, copias y modo invitado.
+El campo Carpeta explica su uso sin salir de Colaboración.
+No requiere nuevas variables ni migraciones al actualizar desde 2.1.1.
+Tras desplegar, recarga con Ctrl+F5. Lee README.md para más información.
+
 VERSIÓN 2.1.1 · ALINEACIÓN, FORMULARIOS Y ELIMINACIÓN DIRECTA
 
 Barra de acciones y estado de edición alineados; Guardar ahora es un botón

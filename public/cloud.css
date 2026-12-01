@@ -48,3 +48,5 @@
 @media(max-width:500px){.cloud-library-tools{grid-template-columns:minmax(0,1fr)}.cloud-library-tools>#cloudStorage{grid-column:1}.cloud-inline-form>label{flex-basis:100%}.cloud-inline-form>button{width:100%}}
 .cloud-inline-form>button{height:42px;padding:8px 14px;font-size:14px;line-height:20px}
 .cloud-form input:not([type=checkbox]):not([type=radio]),.cloud-inline-form input:not([type=checkbox]):not([type=radio]),.cloud-library-tools input:not([type=checkbox]){height:42px}
+
+.collaboration-fields .field-help{display:block;margin:0;font-size:12px;line-height:1.5;color:#6b8068}
