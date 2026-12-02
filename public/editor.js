@@ -25,6 +25,8 @@ export function createSourceEditor(parent, { onChange, onSelectionChange, onBefo
     '.cm-scroller':{overflow:'auto',fontFamily:"Consolas,'SFMono-Regular',monospace",lineHeight:'24px'},
     '.cm-content':{padding:'12px 0',caretColor:'#e0ffd3',minHeight:'100%'},
     '.cm-line':{padding:'0 12px'},
+    '.cm-line.cm-wrapped-indent':{paddingLeft:'calc(12px + var(--wrap-indent))',textIndent:'calc(-1 * var(--wrap-indent))'},
+    '.cm-wrapped-tabs':{display:'inline-block',whiteSpace:'pre',textIndent:'0'},
     '.cm-gutters':{backgroundColor:'#192623',color:'#8a9f93',borderRight:'1px solid #354b40'},
     '.cm-activeLineGutter':{backgroundColor:'#2b4137',color:'#e3f4e8'},
     '.cm-activeLine':{backgroundColor:'#c5edbd09'},
@@ -140,12 +142,12 @@ export function createSourceEditor(parent, { onChange, onSelectionChange, onBefo
   const indentation = ViewPlugin.fromClass(class {
     constructor(view) { this.build(view); }
     update(update) {
-      const key = `${indentGuides}/${formatOptions.formatIndent}/${update.state.tabSize}`;
+      const key = `${indentGuides}/${wrapping}/${formatOptions.formatIndent}/${update.state.tabSize}`;
       if (update.docChanged || update.viewportChanged || update.geometryChanged || key !== this.key) this.build(update.view);
     }
     build(view) {
-      this.key = `${indentGuides}/${formatOptions.formatIndent}/${view.state.tabSize}`;
-      if (!indentGuides) { this.decorations = Decoration.none; return; }
+      this.key = `${indentGuides}/${wrapping}/${formatOptions.formatIndent}/${view.state.tabSize}`;
+      if (!indentGuides && !wrapping) { this.decorations = Decoration.none; return; }
       const marks = [], seen = new Set(), step = formatOptions.formatIndent === 'tabs' ? view.state.tabSize : Number(formatOptions.formatIndent);
       const columns = text => { let count = 0; for (const char of text.match(/^[ \t]*/)[0]) count += char === '\t' ? view.state.tabSize - count % view.state.tabSize : 1; return count; };
       const nearby = (number,direction) => {
@@ -158,9 +160,19 @@ export function createSourceEditor(parent, { onChange, onSelectionChange, onBefo
         let line = view.state.doc.lineAt(range.from);
         while (line.from <= range.to) {
           if (!seen.has(line.number)) {
-            seen.add(line.number); let count = columns(line.text);
-            if (!line.text.trim()) { const before = nearby(line.number,-1), after = nearby(line.number,1); count = before === undefined ? after || 0 : after === undefined ? before : Math.min(before,after); }
-            if (count > 0) marks.push(Decoration.line({class:'cm-indent-guides',attributes:{style:`--indent-columns:${count};--indent-step:${step}`}}).range(line.from));
+            seen.add(line.number); const prefix = line.text.match(/^[ \t]*/)[0], leading = columns(prefix); let count = leading;
+            if (indentGuides && !line.text.trim()) { const before = nearby(line.number,-1), after = nearby(line.number,1); count = before === undefined ? after || 0 : after === undefined ? before : Math.min(before,after); }
+            const classes = [], style = [];
+            if (indentGuides && count > 0) { classes.push('cm-indent-guides'); style.push(`--indent-columns:${count}`,`--indent-step:${step}`); }
+            if (wrapping && leading > 0) {
+              // Keep row one in place and align soft wraps with its indentation.
+              // Use the same length for padding and text-indent at every width.
+              classes.push('cm-wrapped-indent'); style.push(`--wrap-indent:${leading}ch`);
+            }
+            if (classes.length) marks.push(Decoration.line({class:classes.join(' '),attributes:{style:style.join(';')}}).range(line.from));
+            // Give leading tabs their own tab-stop origin: a hanging text-indent
+            // would otherwise change how mixed tabs/spaces expand on row one.
+            if (wrapping && prefix.includes('\t')) marks.push(Decoration.mark({class:'cm-wrapped-tabs'}).range(line.from,line.from + prefix.length));
           }
           if (line.number >= view.state.doc.lines) break;
           line = view.state.doc.line(line.number + 1);

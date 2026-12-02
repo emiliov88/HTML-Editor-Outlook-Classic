@@ -3,7 +3,7 @@ import { auditHtml, decodeHtml, normalizeAssetPath, processConditionals, deviceV
 import { prepareMailHtml, buildEml } from './mail.js?v=1.1.2';
 import { annotateSource, cssImageUrls } from './workbench.js?v=1.5.10';
 import { createTools } from './tools.js?v=2.1.1';
-import { createSourceEditor } from './editor.js?v=2.1.5';
+import { createSourceEditor } from './editor.js?v=2.1.6';
 import { loadPreferences, savePreferences, normalizePreferences } from './preferences.js?v=1.5.10';
 import { setupHelp } from './help.js?v=1.5.10';
 

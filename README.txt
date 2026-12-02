@@ -1,3 +1,10 @@
+VERSIÓN 2.1.6 · SANGRÍA EN AJUSTAR LÍNEAS
+
+Las continuaciones visuales conservan la sangría de la línea original, con
+espacios o tabuladores, también al aplicar y deshacer Formatear código.
+Funciona aunque las guías verticales estén desactivadas. No modifica el HTML.
+Sin variables ni migraciones nuevas. Despliega y recarga con Ctrl+F5.
+
 VERSIÓN 2.1.5 · COINCIDENCIAS, COLORES Y DESCARGA
 
 El texto seleccionado resalta sus otras coincidencias exactas, incluidas las
