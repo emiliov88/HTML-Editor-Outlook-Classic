@@ -1,4 +1,5 @@
 import {createCollaborationUI,statusNames} from './collaboration-ui.js?v=2.1.1';
+import {imageReferenceWarning} from './image-references.js?v=2.1.7';
 import { saveDelay, DEFAULT_VERSION_INTERVAL } from './save-policy.js?v=1.7.0';
 import { compareVersions } from './workbench.js?v=1.5.10';
 
@@ -79,9 +80,16 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
   }
   function syncControls() {
     const tab=activeTab;
+    let warning='';
+    if(tab?.project&&!tab.localOnly&&!tab.dirty){
+      if(tab.warningHtml!==tab.document.html){tab.warningHtml=tab.document.html;tab.imageWarning=imageReferenceWarning(tab.document.html);}
+      warning=tab.imageWarning;
+    }
     $('projectSaveStatus').hidden=!enabled;$('cloudStatusBox').hidden=!enabled;$('saveCopySlot').hidden=!user;
     $('projectSaveStatus').textContent=tab?.status || (guest?'Invitado · Sesión temporal':'Elige un proyecto o crea uno nuevo');
-    $('projectSaveStatus').classList.toggle('cloud-error',Boolean(tab?.error));$('projectSaveStatus').title=tab?.status||'';$('saveStatusDetails').hidden=!tab?.error;
+    $('projectSaveStatus').classList.toggle('cloud-error',Boolean(tab?.error));$('projectSaveStatus').title=[tab?.status,warning].filter(Boolean).join('\n\n');
+    $('saveStatusDetails').hidden=!(tab?.error||warning);$('saveStatusDetails').textContent=tab?.error?'!':'i';$('saveStatusDetails').classList.toggle('is-info',!tab?.error);
+    $('saveStatusDetails').title=tab?.error?'Ver detalle del aviso de guardado':'HTML guardado · Ver aviso sobre imágenes';$('saveStatusDetails').setAttribute('aria-label',$('saveStatusDetails').title);
     $('saveProjectButton').hidden=!user;$('saveProjectButton').textContent=tab?.localOnly?'Guardar en mi cuenta':'Guardar ahora';
 
     $('saveProjectCopy').hidden=!user || !tab?.conflict;
@@ -512,7 +520,7 @@ export function createCloudWorkspace({editor,state,toast,updateEditor,captureVie
     refreshView:tab=>{if(tab===activeTab)activateView({...tab.document,dirty:tab.dirty},tab.view);renderTabs();syncControls();},
     discardProject:id=>{for(const tab of [...tabs.values()])if(tab.project?.id===id){clearTimeout(tab.saveTimer);clearTimeout(tab.versionTimer);clearTimeout(tab.draftTimer);void removeDraft(tab);tabs.delete(tab.key);if(activeTab===tab){activeTab=null;activateView({html:'',fileName:'documento.html',name:'Sin título',basePath:'',encoding:'UTF-8',dirty:false},null);}}renderTabs();syncControls();rememberOpenTabs();}
   });
-  $('saveStatusDetails').addEventListener('click',()=>{$('saveNoticeText').textContent=activeTab?.status||'No hay avisos de guardado.';$('saveNoticeDialog').showModal();});
+  $('saveStatusDetails').addEventListener('click',()=>{$('saveNoticeText').textContent=[activeTab?.status,!activeTab?.error&&!activeTab?.dirty?activeTab?.imageWarning:''].filter(Boolean).join('\n\n')||'No hay avisos de guardado.';$('saveNoticeDialog').showModal();});
   $('closeSaveNotice').addEventListener('click',()=>$('saveNoticeDialog').close());
   async function init() {
     try{

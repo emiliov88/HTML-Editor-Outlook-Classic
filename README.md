@@ -1,4 +1,4 @@
-# HTML Editor · Outlook Classic — 2.1.6
+# HTML Editor · Outlook Classic — 2.1.7
 
 Editor y visor de HTML para correo, con código y vista previa sincronizados.
 La vista Classic es una aproximación: no contiene el motor Word de Outlook.
@@ -7,6 +7,29 @@ La versión 1.6.0 añadió **Mis proyectos**: cuentas de usuario, espacios priva
 autoguardado, historial permanente, restauración, exportación y recuperación
 de borradores. Funciona con **Node.js 22+ y MySQL 5.7+/8.x**; el SQL también se
 ha comprobado con MariaDB 11.4. No requiere Supabase ni servicios de terceros.
+
+## Guardar HTML con cualquier referencia de imagen en 2.1.7
+
+El proyecto guarda el HTML sin rechazar rutas de imagen relativas, locales,
+CID, blob:, data: o no válidas. Las referencias se conservan sin reescribir en
+el documento, el historial y las copias. Se mantienen los permisos, bloqueos de
+edición, control de revisiones, cuotas y el máximo de 2 MB de HTML.
+
+No se suben archivos de imagen ni se habilita un endpoint de adjuntos. Las
+referencias locales/CID/blob: pueden no resolverse al reabrir o compartir el
+proyecto. Las imágenes data: quedan dentro del HTML y cuentan para su tamaño,
+cuota y versiones. El aislamiento de la vista previa y el bloqueo de URLs y
+contenido activo se mantienen.
+
+Después de guardar, un indicador **i** ofrece un aviso informativo sobre esas
+referencias. No marca el documento como error, no abre ventanas automáticamente,
+no muestra Guardar como copia ni cambia la altura de los paneles. Los fallos
+reales (cuota, permisos, conexión) siguen siendo errores con su indicador **!**.
+El aviso se oculta al sustituir las referencias por URL externas HTTP/HTTPS.
+
+Esta política sustituye la restricción de imágenes de las versiones anteriores.
+No requiere dependencias, variables ni migraciones nuevas. Despliega y recarga
+con Ctrl+F5. Comprobación: `node checks/image-save-ui.mjs`, con MySQL desechable.
 
 ## Sangría de las líneas ajustadas en 2.1.6
 
@@ -97,7 +120,7 @@ exclusivo de pruebas y Playwright, `node checks/workspace-layout-ui.mjs`.
   mientras se prepara el traspaso o no se puede verificar la conexión. El texto identifica
   al editor y complementa el color. Las sesiones activas siguen renovando su bloqueo.
 - Si la sesión anterior no responde en **12 segundos**, se puede tomar el último HTML
-  guardado en el servidor. Si no pudo guardar (por ejemplo, por una imagen local o cuota),
+  guardado en el servidor. Si no pudo guardar (por ejemplo, por cuota o desconexión),
   también se avisa de los posibles cambios locales pendientes. Esos cambios permanecen
   en su pestaña y se intenta guardar un borrador local. No se afirma que se hayan subido.
 - Si vuelves a tomar un proyecto teniendo cambios pendientes en la pestaña, la confirmación
@@ -293,10 +316,10 @@ antiguas permanecen en el historial.
 
 - Cada usuario tiene una biblioteca privada y puede pertenecer a equipos. La administración
   de cuentas no concede acceso a documentos privados; en los equipos se verifican pertenencia y rol.
-- Se guardan el HTML, su nombre y sus versiones en MySQL. **No se suben, descargan
-  ni almacenan imágenes en el servidor.** Deben usar URL externas HTTP/HTTPS
-  (también se admiten URL de protocolo relativo). Se rechazan imágenes locales,
-  CID, `data:` y `blob:` al guardar un proyecto online.
+- Se guardan el HTML, su nombre y sus versiones en MySQL, con sus referencias de
+  imagen originales. Se admiten también rutas locales o relativas, CID, data: y
+  blob:; ninguna referencia bloquea por sí sola el guardado. No se suben archivos
+  de imagen. Las imágenes data: se conservan dentro del HTML y consumen su cuota.
 - El navegador carga las imágenes directamente si activas **Imágenes remotas**.
   El historial conserva sus URL, no el contenido histórico de esos servidores.
 - El documento actual y las versiones del historial se guardan por separado,
@@ -440,7 +463,7 @@ node --test
 
 La integración crea una base aleatoria `hcl_test_<id>` y elimina únicamente esa
 base al finalizar. Comprueba autenticación, cambio de contraseña, CSRF, permisos
-entre usuarios, imágenes exclusivamente externas, revisiones simultáneas,
+entre usuarios, referencias de imagen sin rechazar el HTML, revisiones simultáneas,
 restauración, exportación, cuota y cierre de sesiones. Sin `TEST_MYSQL=1` se omite
 esa integración. Los controles opcionales de navegador anteriores siguen en `checks/`.
 

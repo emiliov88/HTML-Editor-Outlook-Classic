@@ -25,10 +25,13 @@ test('las contraseñas usan sal aleatoria y admiten Unicode sin guardar texto le
   assert.equal(await verifyPassword(password,null),false);
   await assert.rejects(hashPassword('corta'),/12 caracteres/);
 });
-test('valida límites de HTML y solo admite imágenes con URL externas',()=>{
+test('conserva referencias de imagen en el HTML y mantiene tamaño y rechazo de archivos adjuntos',()=>{
   assert.throws(()=>validateDocument({html:'é'.repeat(1048577)}),/2 MB/);
-  assert.throws(()=>validateDocument({html:'<img src="images/local.png">'}),/URL externas/);
-  assert.throws(()=>validateDocument({html:'<img src="data:image/png;base64,aA==">'}),/URL externas/);
+  for(const src of ['images/local.png','/images/a.png','file:///C:/images/a.png','cid:adjunto','data:image/png;base64,aA==','blob:https://example.com/id','javascript:alert(1)','https://example.com/a.png']){
+    const html='<img src="'+src+'">';assert.equal(validateDocument({html}).html,html);
+  }
+  const backgrounds='<style>.a{background:url(../fondo.png)}</style><table background="cid:fondo"><tr><td style="background-image:url(blob:local)"><!--[if mso]><v:fill src="local.png"/><![endif]--></td></tr></table>';
+  assert.equal(validateDocument({html:backgrounds}).html,backgrounds);
   assert.throws(()=>validateDocument({html:'',assets:[{path:'a.png'}]}),/imágenes/);
-  assert.equal(validateDocument({html:'<img src="https://example.com/a.png">'}).html,'<img src="https://example.com/a.png">');
+  assert.throws(()=>validateDocument({html:'',assets:{path:'a.png'}}),/imágenes/);
 });

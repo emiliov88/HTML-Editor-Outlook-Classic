@@ -1,3 +1,13 @@
+VERSIÓN 2.1.7 · GUARDADO SIN BLOQUEO POR IMÁGENES
+
+Se guarda el HTML aunque use imágenes locales, relativas, CID, blob: o data:.
+Las referencias se conservan sin modificar. El aviso i es informativo y no
+bloquea el guardado ni cambia la altura de los paneles. Los archivos de imagen
+no se suben; data: sí queda incrustado en el HTML y consume tamaño y cuota.
+Se mantiene el límite de 2 MB, cuotas, permisos y protección de la vista previa.
+Esta política sustituye la restricción descrita en las notas de versiones previas.
+Sin variables ni migraciones nuevas. Despliega y recarga con Ctrl+F5.
+
 VERSIÓN 2.1.6 · SANGRÍA EN AJUSTAR LÍNEAS
 
 Las continuaciones visuales conservan la sangría de la línea original, con

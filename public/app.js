@@ -1,4 +1,4 @@
-import { createCloudWorkspace } from './cloud.js?v=2.1.1';
+import { createCloudWorkspace } from './cloud.js?v=2.1.7';
 import { auditHtml, decodeHtml, normalizeAssetPath, processConditionals, deviceViewport, clampViewport, vmlBackgroundProperties } from './core.js?v=1.1.4';
 import { prepareMailHtml, buildEml } from './mail.js?v=1.1.2';
 import { annotateSource, cssImageUrls } from './workbench.js?v=1.5.10';

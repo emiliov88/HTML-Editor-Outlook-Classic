@@ -45,7 +45,7 @@ test('MySQL: cuentas privadas, sesiones, versiones y control de concurrencia',{s
     assert.equal((await request('/users',{session:member})).status,403);
     assert.equal((await request('/projects')).status,401);
     assert.equal((await request('/assets',{method:'POST',session:member,body:{dataUrl:'data:image/png;base64,aA=='}})).status,404);
-    assert.equal((await request('/projects',{method:'POST',session:member,body:{html:'<img src="data:image/png;base64,aA==">'}})).status,400);
+    assert.equal((await request('/projects',{method:'POST',session:member,body:{html:'<img src="data:image/png;base64,aA==">',assets:[{path:'a.png'}]}})).status,400);
   });
   const doc={name:'Proyecto privado',fileName:'campaña.html',html:'<p>Original ñ</p><img src="https://example.com/image.png">'};
   const created=await request('/projects',{method:'POST',session:member,body:doc});assert.equal(created.status,201);
@@ -104,6 +104,20 @@ test('MySQL: cuentas privadas, sesiones, versiones y control de concurrencia',{s
     assert.equal((await request('/projects/'+projectId+'/versions',{session:member})).body.versions.length,2);
     for(let i=0;i<2;i++)assert.equal((await request('/projects/'+projectId,{method:'PUT',session:member,body:{...content,label:'Aprobado'}})).status,200);
     assert.equal((await request('/projects/'+projectId+'/versions',{session:member})).body.versions.length,3);
+  });
+  await t.test('guarda y recupera HTML con imágenes no remotas sin reescribirlo, también en versiones y copias',async()=>{
+    const html='<style>.fondo{background:url(../fondo.png)}</style><p>Referencias originales ñ</p>'+['local.png','file:///C:/imagen.png','cid:adjunto','blob:temporal','data:image/png;base64,aA=='].map(src=>'<img src="'+src+'">').join('')+'<!--[if mso]><v:fill src="local-vml.png"/><![endif]-->';
+    const before=(await request('/storage',{session:member})).body.used;
+    const created=await request('/projects',{method:'POST',session:member,body:{name:'Referencias',fileName:'refs.html',html}});assert.equal(created.status,201);
+    const path='/projects/'+created.body.id;assert.equal((await request(path,{session:member})).body.html,html);
+    assert.ok((await request('/storage',{session:member})).body.used>=before+Buffer.byteLength(html));
+    assert.equal((await request(path,{method:'PUT',session:member,body:{...created.body,html:html+'<p>Cambio</p>',label:'Con referencias'}})).status,200);
+    const versions=(await request(path+'/versions',{session:member})).body.versions,original=versions.find(v=>v.label==='Documento original');
+    const current=(await request(path,{session:member})).body;
+    const restored=await request(path+'/versions/'+original.id+'/restore',{method:'POST',session:member,body:{revision:current.revision}});assert.equal(restored.status,200);assert.equal(restored.body.html,html);
+    const exported=(await request(path+'/export',{session:member})).body;assert.equal(exported.project.html,html);assert.ok(exported.versions.some(v=>v.html===html));
+    const recovered=await store.collaboration.restoreBackup(member.user.id,exported);assert.equal((await request('/projects/'+recovered.ids[0],{session:member})).body.html,html);
+    assert.equal((await request(path,{session:other})).status,404);
   });
   await t.test('desactivar y restablecer contraseña invalidan sesiones',async()=>{
     const reset=await request('/users/'+other.user.id+'/reset',{method:'POST',session:root,body:{}});assert.equal(reset.status,200);

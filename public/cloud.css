@@ -50,3 +50,5 @@
 .cloud-form input:not([type=checkbox]):not([type=radio]),.cloud-inline-form input:not([type=checkbox]):not([type=radio]),.cloud-library-tools input:not([type=checkbox]){height:42px}
 
 .collaboration-fields .field-help{display:block;margin:0;font-size:12px;line-height:1.5;color:#6b8068}
+.save-status-details.is-info{border-color:#9bb4a8;color:#315d4c;background:#f0f7f1}
+#saveNoticeText{white-space:pre-line}

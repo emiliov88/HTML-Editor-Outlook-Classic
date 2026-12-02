@@ -16,6 +16,7 @@ const assets = new Map([
   ['/collaboration-ui.js', ['collaboration-ui.js', 'text/javascript; charset=utf-8']],
   ['/version-diff.js', ['version-diff.js', 'text/javascript; charset=utf-8']],
   ['/cloud.js', ['cloud.js', 'text/javascript; charset=utf-8']],
+  ['/image-references.js', ['image-references.js', 'text/javascript; charset=utf-8']],
   ['/save-policy.js', ['save-policy.js', 'text/javascript; charset=utf-8']],
   ['/cloud.css', ['cloud.css', 'text/css; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
