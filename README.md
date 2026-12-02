@@ -1,4 +1,4 @@
-# HTML Editor · Outlook Classic — 2.1.4
+# HTML Editor · Outlook Classic — 2.1.5
 
 Editor y visor de HTML para correo, con código y vista previa sincronizados.
 La vista Classic es una aproximación: no contiene el motor Word de Outlook.
@@ -7,6 +7,23 @@ La versión 1.6.0 añadió **Mis proyectos**: cuentas de usuario, espacios priva
 autoguardado, historial permanente, restauración, exportación y recuperación
 de borradores. Funciona con **Node.js 22+ y MySQL 5.7+/8.x**; el SQL también se
 ha comprobado con MariaDB 11.4. No requiere Supabase ni servicios de terceros.
+
+## Selección, colores y descarga en 2.1.5
+
+- Seleccionar texto en el código resalta sus otras coincidencias literales,
+  distinguiendo mayúsculas y minúsculas. Funciona con puntuación y bloques de
+  varias líneas, incluidos los mayores de 200 caracteres. Solo se dibujan las
+  coincidencias visibles y se actualizan al desplazarse. No cambia el HTML ni
+  la selección del usuario. Se ignoran selecciones vacías o solo de espacios.
+- Al pasar el puntero sobre un color HEX de 3/4/6/8 dígitos o RGB/RGBA/HSL/HSLA,
+  aparece una muestra informativa con transparencia y el valor. Se oculta al
+  salir, editar, desplazarse o cambiar de documento; funciona en pantalla completa.
+- Descargar .eml cierra la ventana de Outlook al iniciar la descarga. Si falla
+  la generación, se conserva abierta. La generación del correo no cambia.
+
+La ayuda describe estas funciones. No hay nuevas dependencias, variables ni
+migraciones. Tras desplegar, recarga con Ctrl+F5.
+Comprobación de navegador con Playwright: `node checks/editor-usability-ui.mjs`.
 
 ## Tamaño del documento en 2.1.4
 

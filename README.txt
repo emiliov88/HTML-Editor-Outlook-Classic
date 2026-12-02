@@ -1,3 +1,11 @@
+VERSIÓN 2.1.5 · COINCIDENCIAS, COLORES Y DESCARGA
+
+El texto seleccionado resalta sus otras coincidencias exactas, incluidas las
+selecciones de varias líneas. Al pasar el puntero sobre HEX, RGB/RGBA o HSL/HSLA
+se muestra el color. Son ayudas visuales y no modifican el HTML.
+La ventana de Outlook se cierra al iniciar la descarga .eml; si falla, queda abierta.
+Sin variables ni migraciones nuevas. Despliega y recarga con Ctrl+F5.
+
 VERSIÓN 2.1.4 · TAMAÑO DEL DOCUMENTO
 
 El pie del código muestra el tamaño del HTML en B, KB o MB y los bytes exactos

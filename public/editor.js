@@ -35,6 +35,12 @@ export function createSourceEditor(parent, { onChange, onSelectionChange, onBefo
     '.cm-foldPlaceholder':{backgroundColor:'#344d40',border:'1px solid #79977c',color:'#d5e7c8',padding:'0 5px'},
     '.cm-foldGutter .cm-gutterElement':{cursor:'pointer'},
     '.cm-searchMatch':{backgroundColor:'#8a704e'}, '.cm-searchMatch-selected':{backgroundColor:'#ca8d36',color:'#fff'},
+    '.cm-selectionMatch':{backgroundColor:'#cbdc7050',boxShadow:'inset 0 -1px #d6cf77',borderRadius:'2px'},
+    '.cm-searchMatch .cm-selectionMatch':{backgroundColor:'transparent'},
+    '.cm-color-preview':{position:'fixed',zIndex:'100',display:'flex',alignItems:'center',gap:'9px',maxWidth:'260px',padding:'8px',border:'1px solid #718676',borderRadius:'6px',background:'#17251e',color:'#edf5e9',boxShadow:'0 4px 16px #0005',pointerEvents:'none'},
+    '.cm-color-preview code':{font:'12px/1.5 Consolas,monospace',overflowWrap:'anywhere',maxWidth:'180px'},
+    '.cm-color-preview-swatch':{display:'block',width:'40px',height:'40px',flexShrink:'0',border:'1px solid #8e9b90',background:'repeating-conic-gradient(#ddd 0% 25%,#fff 0% 50%) 0 0 / 10px 10px'},
+    '.cm-color-preview-paint':{display:'block',width:'100%',height:'100%'},
     '.cm-tooltip':{backgroundColor:'#f6faf1',color:'#314a37',border:'1px solid #bbcbb1'},
     '.cm-panels':{backgroundColor:'#263c31',color:'#e4eddf'},
     '.cm-panel.cm-search':{padding:'9px',fontSize:'13px',lineHeight:'1.8'},
@@ -67,6 +73,70 @@ export function createSourceEditor(parent, { onChange, onSelectionChange, onBefo
       return Decoration.set([mark.range(first.from,first.to),mark.range(last.from,last.to)],true);
     }
   },{decorations:plugin => plugin.decorations});
+  const selectionMatches = ViewPlugin.fromClass(class {
+    constructor(view) { this.decorations = this.build(view); }
+    update(update) { if (update.docChanged || update.selectionSet || update.viewportChanged) this.decorations = this.build(update.view); }
+    build(view) {
+      const {from,to} = view.state.selection.main;
+      if (from === to) return Decoration.none;
+      const query = view.state.sliceDoc(from,to);
+      if (!query.trim()) return Decoration.none;
+      const mark = Decoration.mark({class:'cm-selectionMatch'}), matches = [], seen = new Set();
+      // Render visible matches, including blocks crossing viewport boundaries.
+      // Searching literal text supports punctuation and multiline HTML without
+      // treating the user's selection as a regular expression.
+      for (const range of view.visibleRanges) {
+        const start = Math.max(0,range.from - query.length + 1);
+        const text = view.state.sliceDoc(start,Math.min(view.state.doc.length,range.to + query.length - 1));
+        for (let at = text.indexOf(query); at !== -1; at = text.indexOf(query,at + query.length)) {
+          const a = start + at, b = a + query.length;
+          if (a < range.to && b > range.from && (a >= to || b <= from) && !seen.has(a)) {
+            matches.push(mark.range(a,b)); seen.add(a);
+          }
+        }
+      }
+      return Decoration.set(matches,true);
+    }
+  },{decorations:plugin => plugin.decorations});
+  const colorPreview = ViewPlugin.fromClass(class {
+    constructor(view) { this.view = view; this.tip = null; this.timer = null; this.match = null; }
+    hide() { clearTimeout(this.timer); this.timer = null; this.tip?.remove(); this.tip = null; this.match = null; }
+    destroy() { this.hide(); }
+    update(update) { if (update.docChanged || update.selectionSet || update.viewportChanged || update.geometryChanged) this.hide(); }
+    hover(event) {
+      if (event.buttons || !event.target.closest('.cm-content')) { this.hide(); return; }
+      const pos = this.view.posAtCoords({x:event.clientX,y:event.clientY});
+      if (pos == null) { this.hide(); return; }
+      const line = this.view.state.doc.lineAt(pos), start = Math.max(line.from,pos - 192);
+      const text = this.view.state.sliceDoc(start,Math.min(line.to,pos + 192));
+      let found;
+      for (const match of text.matchAll(/#[\da-f]+\b|\b(?:rgba?|hsla?)\([^\r\n)]{1,160}\)/gi)) {
+        const from = start + match.index, to = from + match[0].length, value = match[0];
+        if (pos < from || pos > to || (value[0] === '#' && ![4,5,7,9].includes(value.length)) || !CSS.supports('color',value)) continue;
+        found = {from,to,value}; break;
+      }
+      if (!found) { this.hide(); return; }
+      if (this.match?.from === found.from && this.match?.to === found.to) return;
+      this.hide(); this.match = found; this.timer = setTimeout(() => this.show(),180);
+    }
+    show() {
+      if (!this.match || !this.view.dom.isConnected) return;
+      const box = this.view.coordsAtPos(this.match.from); if (!box) { this.hide(); return; }
+      const tip = document.createElement('div'); tip.className = 'cm-color-preview'; tip.setAttribute('role','tooltip');
+      const swatch = document.createElement('span'); swatch.className = 'cm-color-preview-swatch'; swatch.setAttribute('aria-hidden','true');
+      const paint = document.createElement('span'); paint.className = 'cm-color-preview-paint'; paint.style.backgroundColor = this.match.value; swatch.append(paint);
+      const label = document.createElement('code'); label.textContent = this.match.value;
+      tip.append(swatch,label); this.view.dom.append(tip); this.tip = tip;
+      const size = tip.getBoundingClientRect(), editorBox = this.view.dom.getBoundingClientRect();
+      tip.style.left = Math.max(8,Math.min(box.left,editorBox.right - size.width - 4,innerWidth - size.width - 8)) + 'px';
+      tip.style.top = Math.max(8,Math.min(box.top - size.height - 8 >= 8 ? box.top - size.height - 8 : box.bottom + 8,innerHeight - size.height - 8)) + 'px';
+    }
+  },{eventHandlers:{
+    mousemove(event) { this.hover(event); },
+    mouseleave() { this.hide(); },
+    mousedown() { this.hide(); },
+    keydown() { this.hide(); }
+  }});
   const indentation = ViewPlugin.fromClass(class {
     constructor(view) { this.build(view); }
     update(update) {
@@ -151,7 +221,7 @@ export function createSourceEditor(parent, { onChange, onSelectionChange, onBefo
     } catch (error) { onNotice?.(error.message); }
   };
   const extensions = () => [
-    access.of([EditorState.readOnly.of(readOnly),EditorView.editable.of(!readOnly)]),lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), drawSelection(), history(), indentation,
+    access.of([EditorState.readOnly.of(readOnly),EditorView.editable.of(!readOnly)]),lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), drawSelection(), history(), indentation, selectionMatches, colorPreview,
     html({selfClosingTags:true,autoCloseTags:true,extraTags:{'v:rect':{attrs:{'xmlns:v':['urn:schemas-microsoft-com:vml'],fill:['true','false'],stroke:['true','false'],style:null}},'v:fill':{attrs:{type:['tile','frame'],src:null,color:null}},'v:textbox':{attrs:{inset:null,style:null}}}}), syntaxHighlighting(highlighting), bracketMatching(), pairedTags, highlightActiveLine(),
     autocompletion({activateOnTyping:true,activateOnTypingDelay:120,defaultKeymap:false,override:[localCompletions]}), placeholder('Escribe o pega tu HTML aquí. Ctrl+Espacio para sugerencias.'),
     foldGutter(), codeFolding({placeholderText:' … '}), comments, lintGutter(), search({top:true}),

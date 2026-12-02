@@ -3,7 +3,7 @@ import { auditHtml, decodeHtml, normalizeAssetPath, processConditionals, deviceV
 import { prepareMailHtml, buildEml } from './mail.js?v=1.1.2';
 import { annotateSource, cssImageUrls } from './workbench.js?v=1.5.10';
 import { createTools } from './tools.js?v=2.1.1';
-import { createSourceEditor } from './editor.js?v=2.1.1';
+import { createSourceEditor } from './editor.js?v=2.1.5';
 import { loadPreferences, savePreferences, normalizePreferences } from './preferences.js?v=1.5.10';
 import { setupHelp } from './help.js?v=1.5.10';
 
@@ -381,6 +381,7 @@ $('emlButton').addEventListener('click', () => {
   try {
     const copy = emailCopy();
     download(copy.message, state.name.replace(/\.(?:html?|xhtml)$/i, '') + '.eml', 'message/rfc822');
+    $('outlookDialog').close();
     toast(copy.missing.length ? 'Descarga iniciada. Hay imágenes locales sin resolver; añade su carpeta para incorporarlas.' : 'Descarga iniciada. Abre el archivo con Outlook Classic.');
   } catch (error) { toast('No se pudo generar el correo: ' + error.message); }
 });

@@ -77,7 +77,7 @@ try {
   const chunks = [], stream = await download.createReadStream();
   for await (const chunk of stream) chunks.push(chunk);
   assert.match(Buffer.concat(chunks).toString('utf8'),/MIME-Version: 1\.0/);
-  await page.locator('#closeOutlook').click();
+  await page.locator('#outlookDialog').waitFor({state:'hidden'});
   if (process.env.HELP_MAIN_SCREENSHOT) await page.screenshot({path:process.env.HELP_MAIN_SCREENSHOT});
   for (const width of [900,390]) {
     await page.setViewportSize({width,height:850}); await page.locator('#helpButton').click();
