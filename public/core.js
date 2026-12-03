@@ -136,3 +136,20 @@ export function vmlBackgroundProperties({ type, color, width, height }, image = 
   }
   return properties;
 }
+
+// VML inset order is left, top, right, bottom (unlike CSS padding).
+// Approximate explicit attributes only; missing components use VML defaults.
+export function vmlTextBoxInsets(value) {
+  if (value == null) return null;
+  const raw = String(value).trim();
+  const parts = raw.includes(',') ? raw.split(',').map(part => part.trim()) : raw ? raw.split(/\s+/) : [];
+  if (parts.length > 4) return null;
+  const defaults = ['0.1in','0.05in','0.1in','0.05in'], values = [];
+  for (let i = 0; i < 4; i++) {
+    const part = parts[i] || defaults[i];
+    const size = part.match(/^(\d+(?:\.\d+)?|\.\d+)\s*(px|pt|in|cm|mm|pc)?$/i);
+    if (!size || Number(size[1]) > 20000) return null;
+    values.push(size[1] + (size[2] || 'px').toLowerCase());
+  }
+  return {'padding-left':values[0],'padding-top':values[1],'padding-right':values[2],'padding-bottom':values[3]};
+}

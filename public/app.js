@@ -1,5 +1,5 @@
 import { createCloudWorkspace } from './cloud.js?v=2.1.7';
-import { auditHtml, decodeHtml, normalizeAssetPath, processConditionals, deviceViewport, clampViewport, vmlBackgroundProperties } from './core.js?v=1.1.4';
+import { auditHtml, decodeHtml, normalizeAssetPath, processConditionals, deviceViewport, clampViewport, vmlBackgroundProperties, vmlTextBoxInsets } from './core.js?v=2.1.8';
 import { prepareMailHtml, buildEml } from './mail.js?v=1.1.2';
 import { annotateSource, cssImageUrls } from './workbench.js?v=1.5.10';
 import { createTools } from './tools.js?v=2.1.1';
@@ -156,7 +156,7 @@ function buildPreview(source, mode) {
   // Capture fills while VML nodes are still present. HTML parsers can move the
   // table out of a v:textbox, so paint the enclosing table cell rather than
   // relying on the unsupported VML node's browser layout.
-  const vmlFills = new Map();
+  const vmlFills = new Map(), vmlTextBoxes = new Map();
   if (mode === 'classic') {
     for (const shape of Array.from(body.querySelectorAll('*')).filter(element => element.tagName.toLowerCase() === 'v:rect')) {
       if (/^(?:false|f|0)$/i.test(shape.getAttribute('fill') || '')) continue;
@@ -164,7 +164,12 @@ function buildPreview(source, mode) {
       const cell = shape.closest('td,th');
       if (!fill || !cell || vmlFills.has(cell) || /^(?:false|f|0)$/i.test(fill.getAttribute('on') || '')) continue;
       const metadata = { type:(fill.getAttribute('type') || '').toLowerCase(), color:fill.getAttribute('color') || shape.getAttribute('fillcolor') || '', width:shape.style.width || shape.getAttribute('width'), height:shape.style.height || shape.getAttribute('height'), source:fill.getAttribute('src') || '' };
-      if (vmlBackgroundProperties(metadata)) vmlFills.set(cell, metadata);
+      if (vmlBackgroundProperties(metadata)) {
+        vmlFills.set(cell, metadata);
+        const textbox = Array.from(shape.querySelectorAll('*')).find(element => element.tagName.toLowerCase() === 'v:textbox');
+        const insets = textbox && vmlTextBoxInsets(textbox.getAttribute('inset'));
+        if (insets) vmlTextBoxes.set(textbox, insets);
+      }
       if (metadata.source) addResource(fill, 'Fondo VML', metadata.source, !vmlBackgroundProperties(metadata));
     }
   }
@@ -173,6 +178,13 @@ function buildPreview(source, mode) {
   function cleanElement(element) {
     const name = element.tagName.toLowerCase();
     if (blockedTags.has(name) || (name.startsWith('o:') && name !== 'o:p')) { element.remove(); state.removed++; return; }
+    if (vmlTextBoxes.has(element)) {
+      // Keep the text frame's inset inside the painted background. This wrapper
+      // belongs only to the preview and retains the original annotated children.
+      const box = document.createElement('lab-vml-textbox');
+      for (const [property,value] of Object.entries({display:'block','box-sizing':'border-box',width:'100%',...vmlTextBoxes.get(element)})) box.style.setProperty(property,value,'important');
+      box.append(...element.childNodes); element.replaceWith(box); return;
+    }
     if (name.startsWith('v:') || name.startsWith('o:') || name.startsWith('w:')) { element.replaceWith(...element.childNodes); return; }
     for (const attribute of Array.from(element.attributes)) if (!safeAttributes.has(attribute.name.toLowerCase()) && attribute.name !== 'data-lab-id') element.removeAttribute(attribute.name);
     if (name === 'style') { element.textContent = cleanStylesheet(element.textContent, mode); return; }

@@ -1,4 +1,4 @@
-# HTML Editor · Outlook Classic — 2.1.7
+# HTML Editor · Outlook Classic — 2.1.8
 
 Editor y visor de HTML para correo, con código y vista previa sincronizados.
 La vista Classic es una aproximación: no contiene el motor Word de Outlook.
@@ -7,6 +7,25 @@ La versión 1.6.0 añadió **Mis proyectos**: cuentas de usuario, espacios priva
 autoguardado, historial permanente, restauración, exportación y recuperación
 de borradores. Funciona con **Node.js 22+ y MySQL 5.7+/8.x**; el SQL también se
 ha comprobado con MariaDB 11.4. No requiere Supabase ni servicios de terceros.
+
+## Espacio interno de los heroes VML en 2.1.8
+
+La vista Classic conserva el atributo explícito `v:textbox inset` de los
+fondos rectangulares VML compatibles. Por ejemplo, `inset="20px,0,20px,0"`
+separa el título y el botón 20 px de cada lado sin reducir el fondo del hero.
+El orden de los valores es izquierda, arriba, derecha y abajo; admite valores
+no negativos en px, pt, in, cm, mm y pc. Las opciones avanzadas de VML siguen
+requiriendo una comprobación en Outlook real.
+
+La transformación solo afecta a la simulación Classic. El HTML del editor,
+las descargas y la vista Navegador conservan su comportamiento. No requiere
+variables, dependencias ni migraciones nuevas. Despliega y recarga con Ctrl+F5.
+Comprobación de geometría, selección, edición y exportación:
+`node checks/vml-inset-ui.mjs`. Opcionalmente, `VML_HERO_SOURCE` permite
+comprobar el HTML del ejemplo; la prueba sustituye las imágenes remotas por
+una imagen local y no consulta sus servidores.
+
+[Referencia de Microsoft sobre el atributo inset](https://learn.microsoft.com/en-us/windows/win32/vml/msdn-online-vml-inset-attribute).
 
 ## Guardar HTML con cualquier referencia de imagen en 2.1.7
 

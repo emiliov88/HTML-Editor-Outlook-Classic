@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateCondition, processConditionals, decodeHtml, auditHtml, normalizeAssetPath, deviceViewport, clampViewport, vmlBackgroundProperties } from '../public/core.js';
+import { evaluateCondition, processConditionals, decodeHtml, auditHtml, normalizeAssetPath, deviceViewport, clampViewport, vmlBackgroundProperties, vmlTextBoxInsets } from '../public/core.js';
 
 test('interpreta condiciones MSO sin ejecutar código', () => {
   for (const condition of ['mso','mso 16','gte mso 9','lt mso 17','(gte mso 9)&(lte mso 16)','mso | IE']) assert.equal(evaluateCondition(condition), true, condition);
@@ -71,4 +71,12 @@ test('los fondos VML tile y frame conservan tamaño y color sin admitir URLs eje
   assert.equal(vmlBackgroundProperties(metadata, 'javascript:alert(1)')['background-image'], undefined);
   assert.equal(vmlBackgroundProperties({ ...metadata, width:'expression(alert(1))' }).width, undefined);
   assert.equal(vmlBackgroundProperties({ type:'gradient' }), null);
+});
+
+test('el inset VML respeta el orden izquierda/arriba/derecha/abajo y solo admite medidas seguras',()=>{
+  assert.deepEqual(vmlTextBoxInsets('20px,0,20px,0'),{'padding-left':'20px','padding-top':'0px','padding-right':'20px','padding-bottom':'0px'});
+  assert.deepEqual(vmlTextBoxInsets('12pt 3mm 0.2in 4px'),{'padding-left':'12pt','padding-top':'3mm','padding-right':'0.2in','padding-bottom':'4px'});
+  assert.deepEqual(vmlTextBoxInsets('20px,,20px,'),{'padding-left':'20px','padding-top':'0.05in','padding-right':'20px','padding-bottom':'0.05in'});
+  assert.equal(vmlTextBoxInsets('0,0,0,0')['padding-left'],'0px');assert.equal(vmlTextBoxInsets(null),null);
+  for(const value of ['url(javascript:alert(1))','20px;position:fixed','1,2,3,4,5','-20px,0,0,0','999999px,0,0,0','10%,0,0,0'])assert.equal(vmlTextBoxInsets(value),null,value);
 });

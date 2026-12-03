@@ -1,3 +1,12 @@
+VERSIÓN 2.1.8 · ESPACIO INTERNO EN HEROES VML
+
+La simulación Classic respeta el inset explícito de v:textbox en fondos
+rectangulares VML compatibles. Un inset="20px,0,20px,0" añade 20 px a cada
+lado del título y el botón, manteniendo el fondo completo del hero.
+No modifica el HTML del proyecto ni las descargas. La vista Navegador conserva
+sus propios estilos. No requiere variables ni migraciones nuevas.
+Después de desplegar, recarga con Ctrl+F5. La ayuda incluye esta corrección.
+
 VERSIÓN 2.1.7 · GUARDADO SIN BLOQUEO POR IMÁGENES
 
 Se guarda el HTML aunque use imágenes locales, relativas, CID, blob: o data:.
